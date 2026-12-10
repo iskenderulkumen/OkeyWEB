@@ -5,9 +5,10 @@ import secrets
 from dataclasses import dataclass
 
 from okey.kurallar.oyun import Oyun
-from okey.masa.ayarlar import ISIM_EN_AZ, ISIM_EN_COK, VARSAYILAN_EL_SAYISI
+from okey.masa.ayarlar import (HAMLE_SURESI, ISIM_EN_AZ, ISIM_EN_COK, SOHBET_GORUNUM_SAYISI,
+                               TEPKI_SURESI, VARSAYILAN_EL_SAYISI)
 from okey.masa.gorunum import el_gorunumu
-from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy
+from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy, Hamle, SonrakiEl, Sohbet, Tepki
 
 
 class MasaHatasi(Exception):
@@ -35,6 +36,8 @@ class Masa:
         self.sohbet: list[dict] = []
         self.tepkiler: list[dict] = []
         self.son_etkinlik = simdi
+        self.tur_baslangic = simdi       # sirasi gelenin turu ne zaman basladi
+        self.el_sonu_zamani: float | None = None
 
     def katil(self, isim: str, simdi: float) -> str:
         isim = isim.strip()
@@ -61,13 +64,21 @@ class Masa:
         if koltuk is None:
             raise MasaHatasi("Bu masada değilsin")
         if isinstance(mesaj, (BotKoy, BotKaldir, Ayar, Baslat)):
-            self._lobi_islemi(koltuk, mesaj)
+            self._lobi_islemi(koltuk, mesaj, simdi)
+        elif isinstance(mesaj, SonrakiEl):
+            self._sonraki_el(koltuk, simdi)
+        elif isinstance(mesaj, Hamle):
+            self._hamle(koltuk, mesaj, simdi)
+        elif isinstance(mesaj, Sohbet):
+            self._sohbet(koltuk, mesaj, simdi)
+        elif isinstance(mesaj, Tepki):
+            self._tepki(koltuk, mesaj, simdi)
         else:
-            raise MasaHatasi("Şu an yapılamaz")   # Gorev 4 diger mesajlari ekler
+            raise MasaHatasi("Geçersiz mesaj")
         self.surum += 1
         self.son_etkinlik = simdi
 
-    def _lobi_islemi(self, koltuk: int, mesaj) -> None:
+    def _lobi_islemi(self, koltuk: int, mesaj, simdi: float) -> None:
         # Once her sey dogrulanir, durum en sonda degisir.
         if koltuk != 0:
             raise MasaHatasi("Bunu sadece masayı açan yapabilir")
@@ -89,8 +100,71 @@ class Masa:
             if None in self.koltuklar:
                 raise MasaHatasi("4 koltuk dolmadan başlatılamaz")
             self.oyun = Oyun(self.el_sayisi)
-            self.oyun.yeni_el()
-            self.asama = "oyun"
+            self._yeni_el(simdi)
+
+    def _yeni_el(self, simdi: float) -> None:
+        # Yeni eli dagitir ve oyun asamasina gecer (baslat, sonraki el ve zamanlayici kullanir).
+        self.oyun.yeni_el()
+        self.asama = "oyun"
+        self.tur_baslangic = simdi
+        self.el_sonu_zamani = None
+
+    def _el_kontrol(self, simdi: float) -> None:
+        # El bittiyse puani kaydeder; oyun da bittiyse "bitti", yoksa "el_sonu" olur.
+        el = self.oyun.simdiki_el
+        if self.asama == "oyun" and el.bitti:
+            self.oyun.el_bitti()
+            self.asama = "bitti" if self.oyun.bitti else "el_sonu"
+            self.el_sonu_zamani = simdi
+
+    def _sonraki_el(self, koltuk: int, simdi: float) -> None:
+        if koltuk != 0:
+            raise MasaHatasi("Bunu sadece masayı açan yapabilir")
+        if self.asama != "el_sonu":
+            raise MasaHatasi("Şu an sonraki ele geçilemez")
+        self._yeni_el(simdi)
+
+    def _hamle(self, koltuk: int, mesaj: Hamle, simdi: float) -> None:
+        if self.asama != "oyun":
+            raise MasaHatasi("Şu an hamle yapılamaz")
+        el = self.oyun.simdiki_el
+        eski_sira = el.sira
+        # El her hamleyi degistirmeden once dogrular; hata olursa hicbir sey degismez.
+        if mesaj.islem == "ortadan_cek":
+            el.ortadan_cek(koltuk)
+        elif mesaj.islem == "yandan_cek":
+            el.yandan_cek(koltuk)
+        elif mesaj.islem == "geri_birak":
+            el.geri_birak(koltuk)
+        elif mesaj.islem == "ac":
+            el.ac(koltuk, mesaj.perler)
+        elif mesaj.islem == "cift_ac":
+            el.cift_ac(koltuk, mesaj.ciftler)
+        elif mesaj.islem == "isle":
+            el.isle(koltuk, mesaj.kimlik, mesaj.per_no, mesaj.konum)
+        elif mesaj.islem == "okey_al":
+            el.okey_al(koltuk, mesaj.kimlik, mesaj.per_no)
+        elif mesaj.islem == "at":
+            el.at(koltuk, mesaj.kimlik)
+        if el.sira != eski_sira:
+            self.tur_baslangic = simdi
+        self._el_kontrol(simdi)
+
+    def _sohbet(self, koltuk: int, mesaj: Sohbet, simdi: float) -> None:
+        try:
+            mesaj.metin.encode("utf-8")    # tek basina duran vekil karakter hata verir
+        except UnicodeEncodeError:
+            raise MasaHatasi("Mesaj geçersiz karakter içeriyor")
+        if "\x00" in mesaj.metin:
+            raise MasaHatasi("Mesaj geçersiz karakter içeriyor")
+        self.sohbet.append({"koltuk": koltuk, "isim": self.koltuklar[koltuk].isim,
+                            "metin": mesaj.metin, "zaman": simdi})
+        del self.sohbet[:-SOHBET_GORUNUM_SAYISI]
+
+    def _tepki(self, koltuk: int, mesaj: Tepki, simdi: float) -> None:
+        # Suresi dolan tepkiler listeden atilir, liste buyumez.
+        self.tepkiler = [t for t in self.tepkiler if simdi - t["zaman"] < TEPKI_SURESI]
+        self.tepkiler.append({"koltuk": koltuk, "metin": mesaj.metin, "zaman": simdi})
 
     def gorunum(self, koltuk: int, simdi: float) -> dict:
         oyun = self.oyun
@@ -109,8 +183,9 @@ class Masa:
             "puanlar": ({"eller": oyun.el_puanlari, "toplam": oyun.toplamlar()}
                         if oyun else None),
             "kazananlar": oyun.kazananlar() if oyun and self.asama == "bitti" else None,
-            "hamle_kalan": None,     # Gorev 4 doldurur
-            "sohbet": [],            # Gorev 4 doldurur
-            "tepkiler": [],
+            "hamle_kalan": (max(0.0, HAMLE_SURESI - (simdi - self.tur_baslangic))
+                            if self.asama == "oyun" else None),
+            "sohbet": list(self.sohbet),
+            "tepkiler": [t for t in self.tepkiler if simdi - t["zaman"] < TEPKI_SURESI],
             "surum": self.surum,
         }

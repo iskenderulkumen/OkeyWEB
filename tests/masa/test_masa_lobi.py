@@ -3,7 +3,7 @@
 import pytest
 
 from okey.masa.masa import Masa, MasaHatasi
-from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy, Sohbet
+from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy
 
 
 def dort_kisilik():
@@ -110,12 +110,6 @@ def test_ayar_el_sayisi():
     t0 = m.katil("Ali", 0.0)
     m.islem(t0, Ayar(tip="ayar", el_sayisi=3), 0.0)
     assert m.gorunum(0, 0)["el_sayisi"] == 3
-
-
-def test_diger_mesajlar_simdilik_yapilamaz():
-    m, t = dort_kisilik()
-    with pytest.raises(MasaHatasi, match="Şu an yapılamaz"):
-        m.islem(t[0], Sohbet(tip="sohbet", metin="selam"), 0.0)
 
 
 def test_gorunum_anahtarlari_ve_surum():
