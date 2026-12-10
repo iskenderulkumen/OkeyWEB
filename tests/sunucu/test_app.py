@@ -79,6 +79,14 @@ def test_sayfa_sunulur(client):
     assert "text/html" in client.get("/m/ABCD").headers["content-type"]
 
 
+def test_deneme_sayfasi_ws_ve_eski_surum_korumasi_icerir(client):
+    # Placeholder degil, gercek deneme sayfasi sunulmali.
+    html = client.get("/").text
+    assert "new WebSocket" in html
+    assert "surum" in html
+    assert "innerHTML" not in html     # kullanici metni asla innerHTML ile basilmaz
+
+
 def test_ws_gecersiz_token_kapatilir(client):
     acan = masa_ac(client)
     with pytest.raises(WebSocketDisconnect) as hata:

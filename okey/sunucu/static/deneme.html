@@ -2,11 +2,304 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<title>101 Okey</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>101 Okey - deneme sayfası</title>
+<style>
+  body { font-family: sans-serif; margin: 8px; max-width: 900px; }
+  button { margin: 2px; padding: 6px 10px; }
+  .tas { min-width: 70px; }
+  .secili { outline: 3px solid #0a0; background: #cfc; }
+  .okey { font-weight: bold; border: 2px solid #c80; }
+  .kutu { border: 1px solid #aaa; padding: 6px; margin: 6px 0; }
+  .hata { color: #b00; font-weight: bold; }
+  #sohbet { max-height: 120px; overflow-y: auto; }
+</style>
 </head>
 <body>
-<!-- Yer tutucu: deneme arayüzü sonraki görevde yazılacak. -->
-<h1>101 Okey</h1>
-<p>Deneme sayfası hazırlanıyor.</p>
+<h1>101 Okey (deneme)</h1>
+
+<!-- Giriş ekranı: masa aç ya da koda katıl -->
+<div id="giris" class="kutu">
+  İsim: <input id="isim" maxlength="16">
+  <button id="masaAc">Masa aç</button>
+  | Kod: <input id="kod" size="4" maxlength="4">
+  <button id="katil">Katıl</button>
+  <div id="girisHata" class="hata"></div>
+</div>
+
+<!-- Oyun ekranı: bağlanınca görünür -->
+<div id="oyun" hidden>
+  <div class="kutu">
+    Masa: <b id="masaKodu"></b> | Aşama: <span id="asama"></span>
+    | Kalan süre: <span id="kalan"></span> | Sıra: <span id="sira"></span>
+    | Bağlantı: <span id="baglanti"></span>
+    <div>Bu sayfanın adresi: <span id="adres"></span></div>
+  </div>
+  <div class="kutu">
+    <b>Koltuklar</b>
+    <ul id="koltuklar"></ul>
+    <div id="yonetim" hidden>
+      Yönetici:
+      <button id="bot1">Bot koy 1</button>
+      <button id="bot2">Bot koy 2</button>
+      <button id="bot3">Bot koy 3</button>
+      <button id="baslat">Başlat</button>
+      <button id="sonrakiEl">Sonraki el</button>
+    </div>
+  </div>
+  <div class="kutu" id="elKutusu" hidden>
+    <div>Gösterge: <span id="gosterge"></span> | Okey: <span id="okeyTasi"></span>
+      | Ortada: <span id="orta"></span> taş</div>
+    <div>Atılan üst taşlar (koltuk sırasıyla): <span id="atilanlar"></span></div>
+    <div><b>Yerdeki perler</b><ul id="perler"></ul></div>
+    <div><b>Yerdeki çiftler</b><ul id="ciftler"></ul></div>
+    <div><b>Cezalar</b><ul id="cezalar"></ul></div>
+    <div><b>Elim</b> (taşa tıkla = seç, okey kalın çerçeveli)</div>
+    <div id="elim"></div>
+    <div>
+      <button id="ortadan">Ortadan çek</button>
+      <button id="yandan">Yandan çek</button>
+      <button id="geri">Geri bırak</button>
+      <button id="at">At</button>
+    </div>
+    <div>
+      Per grupları (kimlik): <input id="gruplar" size="30" placeholder="1,2,3 | 4,5,6">
+      <button id="ac">Aç</button>
+      <button id="ciftAc">Çift aç</button>
+      <small>(kutu boşsa seçili taşlar tek grup / ikişerli çift sayılır)</small>
+    </div>
+    <div>
+      Per no: <input id="perNo" type="number" min="0" value="0" style="width:4em">
+      <select id="konum"><option value="bas">bas</option><option value="son">son</option></select>
+      <button id="isle">İşle</button>
+      <button id="okeyAl">Okey al</button>
+    </div>
+  </div>
+  <div class="kutu">
+    <b>Puanlar</b> <div id="puanlar"></div>
+    <div id="kazananlar"></div>
+  </div>
+  <div class="kutu">
+    <div class="hata" id="sonHata"></div>
+    <div id="sohbet"></div>
+    <input id="sohbetMetin" maxlength="200" size="30">
+    <button id="gonder">Gönder</button>
+    <div id="tepkiDugmeleri"></div>
+    <div id="tepkiler"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const RENK_ADI = { kirmizi: "Kırmızı", sari: "Sarı", mavi: "Mavi", siyah: "Siyah" };
+const TEPKILER = ["Hadi oyna", "İşlek attın!", "Okeyi kaptım", "Bravo", "Şansa bak"];
+const $ = (id) => document.getElementById(id);
+
+let kod = null, token = null, ws = null;
+let sonSurum = -1;            // en son çizilen durumun sürümü
+let durum = null;             // en son çizilen durum
+let secili = new Set();       // seçili taş kimlikleri
+
+// Kullanıcı metni her zaman textContent ile yazılır.
+function yeni(etiket, metin, sinif) {
+  const e = document.createElement(etiket);
+  if (metin !== undefined) e.textContent = metin;
+  if (sinif) e.className = sinif;
+  return e;
+}
+function temizle(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+
+function tasYazisi(t) {
+  if (t.sahte) return "Sahte okey";
+  return RENK_ADI[t.r] + " " + t.s;
+}
+function okeyMi(t) {
+  return durum && durum.el && !t.sahte && t.r === durum.el.okey.r && t.s === durum.el.okey.s;
+}
+
+// --- HTTP: masa aç / katıl ---
+async function istek(yol, govde) {
+  const c = await fetch(yol, { method: "POST", headers: { "Content-Type": "application/json" },
+                               body: JSON.stringify(govde) });
+  const veri = await c.json();
+  if (!c.ok) throw new Error(veri.hata || "Hata");
+  return veri;
+}
+async function girisYap(yol) {
+  $("girisHata").textContent = "";
+  try {
+    const v = await istek(yol, { isim: $("isim").value });
+    localStorage.setItem("okey_" + v.kod, v.token);
+    baglan(v.kod, v.token);
+  } catch (e) { $("girisHata").textContent = e.message; }
+}
+$("masaAc").onclick = () => girisYap("/api/masa");
+$("katil").onclick = () => {
+  const k = $("kod").value.trim().toUpperCase();
+  if (!k) { $("girisHata").textContent = "Kodu yaz"; return; }
+  girisYap("/api/masa/" + encodeURIComponent(k) + "/katil");
+};
+
+// --- WebSocket ---
+function baglan(k, t) {
+  kod = k; token = t;
+  history.replaceState(null, "", "/m/" + k);
+  $("giris").hidden = true; $("oyun").hidden = false;
+  $("adres").textContent = location.href;
+  const protokol = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(protokol + "//" + location.host + "/ws/" + k + "?token=" + encodeURIComponent(t));
+  ws.onopen = () => { $("baglanti").textContent = "bağlı"; };
+  ws.onmessage = (o) => {
+    const m = JSON.parse(o.data);
+    if (m.tip === "durum") {
+      // Eski ya da aynı sürümü çizme (sunucu üst üste güncelleme yollayabilir).
+      if (m.durum.surum <= sonSurum) return;
+      sonSurum = m.durum.surum;
+      durum = m.durum;
+      ciz();
+    } else if (m.tip === "hata") {
+      $("sonHata").textContent = m.mesaj;
+    }
+  };
+  ws.onclose = (o) => {
+    $("baglanti").textContent = "kapandı (" + o.code + ")";
+    if (o.code === 4404) { $("sonHata").textContent = "Masa ya da anahtar geçersiz."; }
+  };
+}
+function gonder(nesne) {
+  $("sonHata").textContent = "";
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(nesne));
+}
+function hamle(islem, ekstra) { gonder(Object.assign({ tip: "hamle", islem: islem }, ekstra || {})); }
+
+// --- Çizim ---
+function ciz() {
+  const d = durum;
+  $("masaKodu").textContent = d.kod;
+  $("asama").textContent = d.asama;
+  $("kalan").textContent = d.hamle_kalan === null ? "-" : Math.round(d.hamle_kalan) + " sn (çizildiği an)";
+  $("sira").textContent = d.el ? "koltuk " + d.el.sira + " (" + d.el.asama + ")" : "-";
+  $("yonetim").hidden = !d.yonetici;
+
+  const ul = $("koltuklar"); temizle(ul);
+  d.koltuklar.forEach((k, i) => {
+    let yazi = i + ": ";
+    if (k === null) yazi += "(boş)";
+    else yazi += k.isim + (k.bot ? " [bot]" : "") + (k.bagli ? " [bağlı]" : " [bağlı değil]")
+      + (k.bot_devrede ? " [bot devrede]" : "") + (i === d.ben ? " <- ben" : "");
+    ul.appendChild(yeni("li", yazi));
+  });
+
+  const el = d.el;
+  $("elKutusu").hidden = !el;
+  if (el) {
+    $("gosterge").textContent = tasYazisi(el.gosterge);
+    $("okeyTasi").textContent = RENK_ADI[el.okey.r] + " " + el.okey.s;
+    $("orta").textContent = el.orta_sayisi;
+    $("atilanlar").textContent = el.atilanlar
+      .map((y, i) => i + ": " + (y.ust ? tasYazisi(y.ust) : "-") + " (" + y.sayi + ")").join(" | ");
+    const pl = $("perler"); temizle(pl);
+    el.yer_perler.forEach((p, i) => pl.appendChild(yeni("li",
+      "Per " + i + " (" + p.tur + ", sahip " + p.sahip + "): " + p.taslar.map(tasYazisi).join(", "))));
+    const cl = $("ciftler"); temizle(cl);
+    el.yer_ciftler.forEach((c) => cl.appendChild(yeni("li",
+      "Sahip " + c.sahip + ": " + c.taslar.map(tasYazisi).join(", "))));
+    const zl = $("cezalar"); temizle(zl);
+    el.cezalar.forEach((c) => zl.appendChild(yeni("li",
+      "Koltuk " + c.oyuncu + ": " + c.miktar + " (" + c.sebep + ")")));
+
+    // Elimde olmayan taşları seçimden çıkar.
+    const kimlikler = new Set(el.elim.map((t) => t.k));
+    secili = new Set([...secili].filter((k) => kimlikler.has(k)));
+    const elDiv = $("elim"); temizle(elDiv);
+    el.elim.forEach((t) => {
+      const b = yeni("button", tasYazisi(t) + " #" + t.k, "tas");
+      if (okeyMi(t)) b.classList.add("okey");
+      if (secili.has(t.k)) b.classList.add("secili");
+      b.onclick = () => {
+        if (secili.has(t.k)) secili.delete(t.k); else secili.add(t.k);
+        b.classList.toggle("secili");
+      };
+      elDiv.appendChild(b);
+    });
+  }
+
+  const pu = $("puanlar"); temizle(pu);
+  if (d.puanlar) {
+    pu.appendChild(yeni("div", "Toplam: " + d.puanlar.toplam.join(" | ")));
+    d.puanlar.eller.forEach((satir, i) =>
+      pu.appendChild(yeni("div", "El " + (i + 1) + ": " + satir.join(" | "))));
+  }
+  $("kazananlar").textContent = d.kazananlar ? "Kazananlar: " + d.kazananlar.join(", ") : "";
+
+  const so = $("sohbet"); temizle(so);
+  d.sohbet.forEach((s) => so.appendChild(yeni("div", s.isim + ": " + s.metin)));
+  so.scrollTop = so.scrollHeight;
+  const te = $("tepkiler"); temizle(te);
+  d.tepkiler.forEach((t) => te.appendChild(yeni("div",
+    (d.koltuklar[t.koltuk] ? d.koltuklar[t.koltuk].isim : "?") + ": " + t.metin)));
+}
+
+// --- Düğmeler ---
+function secilenTek() {
+  if (secili.size !== 1) { $("sonHata").textContent = "Tam 1 taş seç"; return null; }
+  return [...secili][0];
+}
+function perNo() { return parseInt($("perNo").value, 10); }
+// "1,2,3 | 4,5,6" -> [[1,2,3],[4,5,6]]
+function gruplariOku() {
+  const metin = $("gruplar").value.trim();
+  if (!metin) return null;
+  return metin.split("|").map((g) => g.split(",").map((x) => parseInt(x.trim(), 10)));
+}
+
+$("bot1").onclick = () => gonder({ tip: "bot_koy", koltuk: 1 });
+$("bot2").onclick = () => gonder({ tip: "bot_koy", koltuk: 2 });
+$("bot3").onclick = () => gonder({ tip: "bot_koy", koltuk: 3 });
+$("baslat").onclick = () => gonder({ tip: "baslat" });
+$("sonrakiEl").onclick = () => gonder({ tip: "sonraki_el" });
+$("ortadan").onclick = () => hamle("ortadan_cek");
+$("yandan").onclick = () => hamle("yandan_cek");
+$("geri").onclick = () => hamle("geri_birak");
+$("at").onclick = () => { const k = secilenTek(); if (k !== null) hamle("at", { kimlik: k }); };
+$("ac").onclick = () => {
+  const g = gruplariOku() || [[...secili]];
+  hamle("ac", { perler: g });
+};
+$("ciftAc").onclick = () => {
+  let g = gruplariOku();
+  if (!g) {
+    const s = [...secili]; g = [];
+    for (let i = 0; i < s.length; i += 2) g.push(s.slice(i, i + 2));
+  }
+  hamle("cift_ac", { ciftler: g });
+};
+$("isle").onclick = () => {
+  const k = secilenTek();
+  if (k !== null) hamle("isle", { kimlik: k, per_no: perNo(), konum: $("konum").value });
+};
+$("okeyAl").onclick = () => {
+  const k = secilenTek();
+  if (k !== null) hamle("okey_al", { kimlik: k, per_no: perNo() });
+};
+$("gonder").onclick = () => {
+  const m = $("sohbetMetin").value;
+  if (m.trim()) { gonder({ tip: "sohbet", metin: m }); $("sohbetMetin").value = ""; }
+};
+$("sohbetMetin").onkeydown = (e) => { if (e.key === "Enter") $("gonder").click(); };
+TEPKILER.forEach((t) => {
+  const b = yeni("button", t);
+  b.onclick = () => gonder({ tip: "tepki", metin: t });
+  $("tepkiDugmeleri").appendChild(b);
+});
+
+// /m/KOD adresi açıldıysa ve anahtar kayıtlıysa otomatik bağlan.
+const yolKodu = location.pathname.startsWith("/m/") ? location.pathname.slice(3).toUpperCase() : null;
+if (yolKodu) {
+  $("kod").value = yolKodu;
+  const kayitli = localStorage.getItem("okey_" + yolKodu);
+  if (kayitli) baglan(yolKodu, kayitli);
+}
+</script>
 </body>
 </html>
