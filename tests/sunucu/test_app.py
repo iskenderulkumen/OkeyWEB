@@ -1,6 +1,7 @@
 # Sunucu testleri: HTTP ile masa açma/katılma ve WebSocket üzerinden oyun akışı.
 # Sahte saat kullanılır; tık döngüsü testte beklenmez, app.state.tik doğrudan çağrılır.
 import inspect
+import logging
 
 import pytest
 from fastapi.testclient import TestClient
@@ -74,14 +75,20 @@ def test_hatali_isim_400(client):
     assert "hata" in cevap.json()
 
 
-def test_sayfa_sunulur(client):
-    assert client.get("/").status_code == 200
-    assert "text/html" in client.get("/m/ABCD").headers["content-type"]
+def test_rotalar(client):
+    # Yeni ekran / ve /m/KOD'da; eski deneme sayfasi /deneme'de; dosyalar /static altinda.
+    for yol in ("/", "/m/ABCD", "/deneme"):
+        cevap = client.get(yol)
+        assert cevap.status_code == 200, yol
+        assert "text/html" in cevap.headers["content-type"], yol
+    assert "OkeyWEB" in client.get("/").text
+    assert "new WebSocket" in client.get("/deneme").text
+    assert client.get("/static/css/tema.css").status_code == 200
 
 
 def test_deneme_sayfasi_ws_ve_eski_surum_korumasi_icerir(client):
     # Placeholder degil, gercek deneme sayfasi sunulmali.
-    html = client.get("/").text
+    html = client.get("/deneme").text
     assert "new WebSocket" in html
     assert "surum" in html
     assert "innerHTML" not in html     # kullanici metni asla innerHTML ile basilmaz
@@ -250,7 +257,7 @@ def test_olu_baglanti_yayini_durdurmaz(client, app):
 
 def test_deneme_sayfasi_gecersiz_anahtardan_kurtulur(client):
     # 4404 (masa/anahtar gecersiz) gelince kayitli anahtar silinmeli, giris formu donmeli.
-    html = client.get("/").text
+    html = client.get("/deneme").text
     assert "4404" in html
     assert 'removeItem("okey_"' in html
     assert "setInterval" in html      # kalan sure yerelde geri sayar
@@ -294,3 +301,68 @@ def test_bir_masanin_hatasi_digerini_durdurmaz(client, app, saat):
         durum_bekle(ws)
         client.portal.call(app.state.tik)
         assert durum_bekle(ws)["kod"] == b["kod"]
+
+
+def test_cikarilan_4001_ile_kapanir_ve_digerlerine_yayilir(client, caplog):
+    acan = masa_ac(client)
+    katilan = katil(client, acan["kod"], "Veli")
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws0:
+        durum_bekle(ws0)
+        with client.websocket_connect(ws_adresi(acan["kod"], katilan["token"])) as ws1:
+            durum_bekle(ws1)
+            durum_bekle(ws0)                    # Veli bağlandı yayını
+            ws0.send_json({"tip": "cikar", "koltuk": 1})
+            assert durum_bekle(ws0)["koltuklar"][1] is None
+            with pytest.raises(WebSocketDisconnect) as hata:
+                ws1.receive_json()
+            assert hata.value.code == 4001
+            assert hata.value.reason == "Masadan çıkarıldın"
+            # Kapanmış bağlantıdan geç gelen mesaj sunucuda hata üretmemeli.
+            ws1.send_json({"tip": "sohbet", "metin": "hala buradayim"})
+        # Yönetici çalışmaya devam eder; çıkarılanın sohbeti masaya düşmemiştir.
+        ws0.send_json({"tip": "sohbet", "metin": "selam"})
+        durum = durum_bekle(ws0)
+        assert [s["metin"] for s in durum["sohbet"]] == ["selam"]
+        assert durum["koltuklar"][1] is None
+    # Eski anahtarla yeniden bağlanılamaz.
+    with pytest.raises(WebSocketDisconnect) as hata:
+        with client.websocket_connect(ws_adresi(acan["kod"], katilan["token"])) as ws:
+            ws.receive_json()
+    assert hata.value.code == 4404
+    assert not [k for k in caplog.records if k.levelno >= logging.WARNING]
+
+
+def test_http_isim_eksik_turkce_400(client):
+    acan = masa_ac(client)
+    for yol in ("/api/masa", f"/api/masa/{acan['kod']}/katil"):
+        for istek in ({}, {"json": {}}, {"json": {"isim": 5}},
+                      {"content": b"{bozuk", "headers": {"content-type": "application/json"}}):
+            cevap = client.post(yol, **istek)
+            assert cevap.status_code == 400, (yol, istek)
+            assert cevap.json() == {"hata": "İsim gerekli"}, (yol, istek)
+
+
+def test_bagli_olmayan_oyuncu_cikarilabilir(client):
+    acan = masa_ac(client)
+    katil(client, acan["kod"], "Veli")         # Veli hiç bağlanmadı
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws0:
+        durum_bekle(ws0)
+        ws0.send_json({"tip": "cikar", "koltuk": 1})
+        assert durum_bekle(ws0)["koltuklar"][1] is None
+
+
+def test_koltugu_gitmis_baglanti_kapaninca_hata_olmaz(client, app, caplog):
+    # Hangi sırayla olursa olsun: kaydı duran ama koltuğu artık olmayan bağlantı kapanınca
+    # "koptu" çağrılmaz (bilinmeyen anahtar hata fırlatırdı), hata kaydı düşmez.
+    acan = masa_ac(client)
+    katilan = katil(client, acan["kod"], "Veli")
+    masa = app.state.salon.masalar[acan["kod"]]
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws0:
+        durum_bekle(ws0)
+        with client.websocket_connect(ws_adresi(acan["kod"], katilan["token"])) as ws1:
+            durum_bekle(ws1)
+            durum_bekle(ws0)
+            masa.koltuklar[1] = None            # koltuk, bağlantı kaydı silinmeden gitti
+        ws0.send_json({"tip": "sohbet", "metin": "selam"})
+        assert durum_bekle(ws0)["sohbet"][-1]["metin"] == "selam"
+    assert not [k for k in caplog.records if k.levelno >= logging.WARNING]

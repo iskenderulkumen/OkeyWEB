@@ -3,7 +3,8 @@ import pytest
 
 from okey.kurallar.oyun import Oyun
 from okey.masa.masa import Masa, MasaHatasi
-from okey.masa.mesajlar import Ayar, Baslat, BotKoy, Hamle, SonrakiEl, TekrarOyna
+from okey.masa.mesajlar import (Ayar, Baslat, BotKoy, Cikar, Hamle, MesajHatasi, SonrakiEl,
+                                TekrarOyna, mesaj_coz)
 
 
 def iki_kisilik(bagli=(True, True)):
@@ -172,3 +173,58 @@ def test_ayar_oyun_sirasinda_reddedilir():
     with pytest.raises(MasaHatasi, match="Oyun zaten başladı"):
         m.islem(t[0], Ayar(tip="ayar", el_sayisi=2), 1.0)
     assert m.surum == surum
+
+
+def cikar(koltuk):
+    return Cikar(tip="cikar", koltuk=koltuk)
+
+
+def test_cikar():
+    # Yonetici (koltuk 0) koltuk 2'deki insani lobide cikarir.
+    m = Masa("ABCD", 0.0)
+    t = [m.katil(f"O{i}", 0.0) for i in range(3)]
+    surum = m.surum
+    m.islem(t[0], cikar(2), 1.0)
+    assert m.koltuklar[2] is None
+    assert m.koltuk_bul(t[2]) is None          # eski anahtar artik gecersiz
+    assert m.cikarilanlar == [t[2]]
+    assert m.surum > surum
+
+
+def test_cikar_reddedilenler():
+    m = Masa("ABCD", 0.0)
+    t = [m.katil(f"O{i}", 0.0) for i in range(2)]
+    m.islem(t[0], BotKoy(tip="bot_koy", koltuk=2), 0.0)
+    surum = m.surum
+    durum = [(k.isim if k else None) for k in m.koltuklar]
+    hatalar = [
+        (t[1], cikar(0), "Bunu sadece masayı açan yapabilir"),
+        (t[0], cikar(3), "Bu koltukta oyuncu yok"),       # bos koltuk
+        (t[0], cikar(2), "Bu koltukta oyuncu yok"),       # bot
+        (t[0], cikar(0), "Kendi koltuğuna bunu yapamazsın"),
+    ]
+    for token, mesaj, metin in hatalar:
+        with pytest.raises(MasaHatasi, match=metin):
+            m.islem(token, mesaj, 1.0)
+    assert m.surum == surum
+    assert [(k.isim if k else None) for k in m.koltuklar] == durum
+    assert m.cikarilanlar == []
+
+
+def test_cikar_oyun_basladiysa_reddedilir():
+    m = Masa("ABCD", 0.0)
+    t = [m.katil(f"O{i}", 0.0) for i in range(4)]
+    m.islem(t[0], Baslat(tip="baslat"), 0.0)
+    surum = m.surum
+    with pytest.raises(MasaHatasi, match="Oyun zaten başladı"):
+        m.islem(t[0], cikar(1), 1.0)
+    assert m.surum == surum
+    assert m.koltuk_bul(t[1]) == 1
+    assert m.cikarilanlar == []
+
+
+def test_cikar_mesaji():
+    assert mesaj_coz('{"tip":"cikar","koltuk":2}') == Cikar(tip="cikar", koltuk=2)
+    for ham in ('{"tip":"cikar"}', '{"tip":"cikar","koltuk":4}', '{"tip":"cikar","koltuk":"2"}'):
+        with pytest.raises(MesajHatasi):
+            mesaj_coz(ham)

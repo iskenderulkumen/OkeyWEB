@@ -10,7 +10,7 @@ from okey.masa.ayarlar import (BOS_MASA_SURESI, BOT_GECIKME, DUSME_BEKLEME, EL_S
                                HAMLE_SURESI, ISIM_EN_AZ, ISIM_EN_COK, SOHBET_GORUNUM_SAYISI,
                                TEPKI_SURESI, VARSAYILAN_EL_SAYISI, YONETICI_DEVIR_SURESI)
 from okey.masa.gorunum import el_gorunumu
-from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy, Hamle, SonrakiEl, Sohbet, TekrarOyna, Tepki
+from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy, Cikar, Hamle, SonrakiEl, Sohbet, TekrarOyna, Tepki
 
 
 def metin_temiz_mi(metin: str) -> bool:
@@ -54,6 +54,9 @@ class Masa:
         self.tur_baslangic = simdi       # sirasi gelenin turu ne zaman basladi
         self.el_sonu_zamani: float | None = None
         self.sonraki_id = 1              # sohbet ve tepki kayitlarina verilen artan kimlik
+        # Cikarilan oyuncularin anahtarlari: sunucu her islemden sonra okur, baglantilarini
+        # 4001 ile kapatir ve listeyi bosaltir.
+        self.cikarilanlar: list[str] = []
 
     def katil(self, isim: str, simdi: float) -> str:
         isim = isim.strip()
@@ -82,7 +85,7 @@ class Masa:
         koltuk = self.koltuk_bul(token)
         if koltuk is None:
             raise MasaHatasi("Bu masada değilsin")
-        if isinstance(mesaj, (BotKoy, BotKaldir, Ayar, Baslat)):
+        if isinstance(mesaj, (BotKoy, BotKaldir, Cikar, Ayar, Baslat)):
             self._lobi_islemi(koltuk, mesaj, simdi)
         elif isinstance(mesaj, SonrakiEl):
             self._sonraki_el(koltuk, simdi)
@@ -107,7 +110,7 @@ class Masa:
         izinli = ("lobi", "bitti") if isinstance(mesaj, Ayar) else ("lobi",)
         if self.asama not in izinli:
             raise MasaHatasi("Oyun zaten başladı")
-        if isinstance(mesaj, (BotKoy, BotKaldir)) and mesaj.koltuk == self.yonetici:
+        if isinstance(mesaj, (BotKoy, BotKaldir, Cikar)) and mesaj.koltuk == self.yonetici:
             raise MasaHatasi("Kendi koltuğuna bunu yapamazsın")
         if isinstance(mesaj, BotKoy):
             if self.koltuklar[mesaj.koltuk] is not None:
@@ -119,6 +122,13 @@ class Masa:
             if hedef is None or not hedef.bot:
                 raise MasaHatasi("Bu koltukta bot yok")
             self.koltuklar[mesaj.koltuk] = None
+        elif isinstance(mesaj, Cikar):
+            hedef = self.koltuklar[mesaj.koltuk]
+            if hedef is None or hedef.bot:
+                raise MasaHatasi("Bu koltukta oyuncu yok")
+            # Koltuk bosalir; anahtar artik hicbir koltukta olmadigi icin gecersiz olur.
+            self.koltuklar[mesaj.koltuk] = None
+            self.cikarilanlar.append(hedef.token)
         elif isinstance(mesaj, Ayar):
             self.el_sayisi = mesaj.el_sayisi
         elif isinstance(mesaj, Baslat):

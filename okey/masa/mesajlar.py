@@ -27,6 +27,12 @@ class BotKaldir(BaseModel):
     koltuk: Koltuk
 
 
+class Cikar(BaseModel):
+    # Yonetici bu koltuktaki insan oyuncuyu lobide masadan cikarir.
+    tip: Literal["cikar"]
+    koltuk: Koltuk
+
+
 class Ayar(BaseModel):
     tip: Literal["ayar"]
     el_sayisi: Annotated[StrictInt, Field(ge=1, le=50)]
@@ -90,7 +96,7 @@ class Hamle(BaseModel):
 
 # "tip" alanina bakarak dogru modeli secen birlesik tur.
 Mesaj = Annotated[
-    Union[BotKoy, BotKaldir, Ayar, Baslat, SonrakiEl, TekrarOyna, Sohbet, Tepki, Hamle],
+    Union[BotKoy, BotKaldir, Cikar, Ayar, Baslat, SonrakiEl, TekrarOyna, Sohbet, Tepki, Hamle],
     Field(discriminator="tip"),
 ]
 _MESAJ_DOGRULAYICI = TypeAdapter(Mesaj)
