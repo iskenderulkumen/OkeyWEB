@@ -314,14 +314,100 @@ def test_sira_ve_asama_kontrolu():
 
 
 def test_yere_indirdikten_sonra_geri_birakamaz():
-    # Acmis oyuncu yandan m9 alir, baska bir tasi (k8) perine isler;
-    # artik yandan aldigini geri birakamaz.
-    el = kur(taslar("k8 m1 m3", 100), asama="cek", atilan3=taslar("m9", 700))
+    # Acmis oyuncu yandan k8 alip perine isler; artik geri birakacak tas yok
+    # (yandan alinan tas kullanildi, yere indirmis sayilir).
+    el = kur(taslar("m1 m3", 100), asama="cek", atilan3=taslar("k8", 700))
     yer_per(el, "k5 k6 k7", sahip=2)
     el.acti[0] = True
     el.yandan_cek(0)
-    el.isle(0, 100, 0, "son")
+    el.isle(0, 700, 0, "son")
     once = durum(el)
-    with pytest.raises(HamleHatasi, match="Yere taş indirdikten sonra geri bırakamazsın"):
+    with pytest.raises(HamleHatasi, match="Geri bırakacak taş yok"):
         el.geri_birak(0)
+    assert durum(el) == once
+
+
+def acik_oyuncu_yandan_almis(el0_metin="k8 m1 m3", yandan_metin="m9"):
+    # Acmis oyuncu (0) yandan tas almis, hicbir sey indirmemis.
+    el = kur(taslar(el0_metin, 100), asama="cek", atilan3=taslar(yandan_metin, 700))
+    yer_per(el, "k5 k6 k7", sahip=2)
+    el.acti[0] = True
+    el.yandan_cek(0)
+    return el
+
+
+def test_yandan_alinan_beklerken_baska_tas_islenemez():
+    # Eski hata: baska tas islenince oyuncu kilitleniyordu.
+    el = acik_oyuncu_yandan_almis()
+    once = durum(el)
+    with pytest.raises(HamleHatasi, match="Önce yandan aldığın taşı kullanmalısın"):
+        el.isle(0, 100, 0, "son")
+    assert durum(el) == once and not el.yere_indirdi
+    el.geri_birak(0)      # hala cikis yolu var
+
+
+def test_yandan_alinan_beklerken_baska_tasla_okey_alinamaz():
+    el = acik_oyuncu_yandan_almis("k6 m1 m3", "m9")
+    el.yer_perler.clear()
+    per = per_cozumle(taslar("k5 s8 k7", 600), el.okey)
+    per.sahip = 2
+    el.yer_perler.append(per)
+    once = durum(el)
+    with pytest.raises(HamleHatasi, match="Önce yandan aldığın taşı kullanmalısın"):
+        el.okey_al(0, 100, 0)
+    assert durum(el) == once and not el.yere_indirdi
+
+
+def test_acik_oyuncu_yandan_alinan_olmadan_yeni_per_acamaz():
+    # Acik oyuncu yeni per indirirken yandan alinan tas dahil olmak zorunda.
+    a = taslar("k10 k11 k12", 100)
+    el = kur(a + taslar("m1 m3", 110), asama="cek", atilan3=taslar("si2", 700))
+    el.acti[0] = True
+    el.yandan_cek(0)
+    once = durum(el)
+    with pytest.raises(HamleHatasi, match="Önce yandan aldığın taşı kullanmalısın"):
+        el.ac(0, [kimlikler(a)])
+    assert durum(el) == once and not el.yere_indirdi
+
+
+def test_acik_oyuncu_cift_ac_yandan_alinansiz_reddedilir():
+    ciftler = [taslar("m2 m2", 100), taslar("s3 s3", 110)]
+    el = kur(ciftler[0] + ciftler[1] + taslar("k1 k3", 120), asama="cek",
+             atilan3=taslar("si2", 700))
+    el.acti[0] = True
+    el.cift_acti[0] = True
+    el.yandan_cek(0)
+    once = durum(el)
+    with pytest.raises(HamleHatasi, match="Önce yandan aldığın taşı kullanmalısın"):
+        el.cift_ac(0, [kimlikler(c) for c in ciftler])
+    assert durum(el) == once and not el.yere_indirdi
+
+
+def test_yandan_alinan_pending_iken_el_bitirilemez():
+    # Yandan alinan tas kullanilmadan son tas atilip el bitirilemez.
+    el = kur(taslar("k8", 100), asama="cek", atilan3=taslar("m9", 700))
+    el.acti[0] = True
+    el.yandan_cek(0)
+    el.eller[0].remove(el.eller[0][0])   # elde sadece yandan alinan kalsin
+    el.atilanlar[1].append(taslar("k8", 100)[0])   # tas sayisi dengesi (test icin)
+    once = durum(el)
+    with pytest.raises(HamleHatasi, match="Yandan aldığın taşı kullanmalısın"):
+        el.at(0, 700)
+    assert durum(el) == once and not el.bitti
+
+
+def test_geri_birak_tas_yoksa_once_o_mesaj():
+    el = kur(taslar("k1 k3", 100))
+    el.yere_indirdi = True
+    with pytest.raises(HamleHatasi, match="Geri bırakacak taş yok"):
+        el.geri_birak(0)
+
+
+def test_isle_gecersiz_konum_grup_icin_de():
+    el = kur(taslar("k8 m1 m3", 100))
+    yer_per(el, "k8 m8 s8", sahip=2)   # okey sari 8: bu bir grup
+    el.acti[0] = True
+    once = durum(el)
+    with pytest.raises(HamleHatasi, match="Geçersiz konum"):
+        el.isle(0, 100, 0, "orta")
     assert durum(el) == once

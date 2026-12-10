@@ -88,3 +88,10 @@ def test_ayni_tohum_ayni_dagitim():
     a = Oyun(tohum=7).yeni_el()
     b = Oyun(tohum=7).yeni_el()
     assert a.gosterge == b.gosterge and a.eller == b.eller
+
+
+def test_el_sayisi_en_az_bir():
+    with pytest.raises(ValueError, match="El sayısı en az 1 olmalı"):
+        Oyun(el_sayisi=0)
+    with pytest.raises(ValueError):
+        Oyun(el_sayisi=-3)

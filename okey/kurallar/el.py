@@ -178,11 +178,11 @@ class El:
 
     def geri_birak(self, o: int) -> None:
         self._sira_kontrol(o, "at")
-        if self.yere_indirdi:
-            raise HamleHatasi("Yere taş indirdikten sonra geri bırakamazsın")
         tas = self.yandan_alinan
         if tas is None:
             raise HamleHatasi("Geri bırakacak taş yok")
+        if self.yere_indirdi:
+            raise HamleHatasi("Yere taş indirdikten sonra geri bırakamazsın")
         self.eller[o].remove(tas)
         self.atilanlar[self.onceki(o)].append(tas)
         self.yandan_alinan = None
@@ -206,7 +206,9 @@ class El:
         if len(kullanilan) >= len(self.eller[o]):
             raise HamleHatasi("Son taşı atman lazım")
         yandan = self.yandan_alinan
-        if yandan is not None and not self.acti[o] and yandan not in kullanilan:
+        if yandan is not None and yandan not in kullanilan:
+            if self.acti[o]:
+                raise HamleHatasi("Önce yandan aldığın taşı kullanmalısın")
             raise HamleHatasi("Yandan aldığın taşla açmalısın")
         return 1 if (yandan is not None and not self.acti[o]) else 0
 
@@ -267,6 +269,13 @@ class El:
         self.yere_indirdi = True
         self._acis_bitir(o, kullanilan, ceza)
 
+    def _yandan_zorunlu(self, kimlik: int) -> None:
+        # Yandan alinan tas bekliyorsa ilk yere indirme hamlesi o tasla olmali;
+        # yoksa oyuncu kilitlenir (atamaz, geri birakamaz).
+        yandan = self.yandan_alinan
+        if yandan is not None and yandan.kimlik != kimlik:
+            raise HamleHatasi("Önce yandan aldığın taşı kullanmalısın")
+
     def isle(self, o: int, kimlik: int, per_no: int, konum: str) -> None:
         self._sira_kontrol(o, "at")
         if not self.acti[o]:
@@ -274,10 +283,11 @@ class El:
         if self.cift_acti[o]:
             raise HamleHatasi("Çift açan işleyemez")
         tas = self._el_taslari(o, [kimlik])[0]
+        self._yandan_zorunlu(kimlik)
         if not 0 <= per_no < len(self.yer_perler):
             raise HamleHatasi("Böyle bir per yok")
         per = self.yer_perler[per_no]
-        if per.tur == "seri" and konum not in ("bas", "son"):
+        if konum not in ("bas", "son"):
             raise HamleHatasi("Geçersiz konum")
         if len(self.eller[o]) <= 1:
             raise HamleHatasi("Son taşı atman lazım")
@@ -297,6 +307,7 @@ class El:
         if self.cift_acti[o]:
             raise HamleHatasi("Çift açan okey alamaz")
         tas = self._el_taslari(o, [kimlik])[0]
+        self._yandan_zorunlu(kimlik)
         if not 0 <= per_no < len(self.yer_perler):
             raise HamleHatasi("Böyle bir per yok")
         per = self.yer_perler[per_no]

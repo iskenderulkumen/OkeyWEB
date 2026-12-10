@@ -216,9 +216,13 @@ def _atilacak_tas(el: El, o: int) -> Tas:
 
 
 def bot_oyna(el: El, o: int) -> None:
-    # Sırası gelen oyuncunun bütün turunu oynar.
+    # Sırası gelen oyuncunun bütün turunu oynar (yarım kalan turu da devralır).
+    # Ulaşılabilir hiçbir durumda hata fırlatmamalı: sunucu buna güveniyor.
     if el.bitti or el.sira != o:
         return
+    if el.yandan_alinan is not None and not el.yere_indirdi:
+        # Bir insan yandan taş alıp bırakmış: taşı geri koyup ortadan çekeriz.
+        el.geri_birak(o)
     if el.asama == "cek":
         el.ortadan_cek(o)                 # bot hep ortadan çeker, yandan almaz
     if not el.acti[o]:

@@ -8,6 +8,8 @@ from okey.kurallar.el import El, HamleHatasi
 
 class Oyun:
     def __init__(self, el_sayisi: int = 9, tohum: int | None = None):
+        if el_sayisi < 1:
+            raise ValueError("El sayısı en az 1 olmalı")
         self.el_sayisi = el_sayisi
         self.rng = random.Random(tohum)
         self.el_puanlari: list[list[int]] = []   # biten her elin 4 oyuncu puani
