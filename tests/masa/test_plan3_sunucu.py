@@ -228,3 +228,115 @@ def test_cikar_mesaji():
     for ham in ('{"tip":"cikar"}', '{"tip":"cikar","koltuk":4}', '{"tip":"cikar","koltuk":"2"}'):
         with pytest.raises(MesajHatasi):
             mesaj_coz(ham)
+
+
+# ---- El sonu aciklamalari (okey/masa/el_sonu.py) ----
+# Gosterge sari 7 -> okey sari 8; ceza degeri normal tasta sayisi kadar.
+from okey.kurallar.el import CezaKaydi, El
+from okey.masa.el_sonu import el_sonu_ozeti
+from tests.yardimci import taslar
+
+_GOSTERGE = taslar("s7", 900)[0]
+
+
+def biten_el(bitiren=0, acanlar=(0, 1, 2, 3), okey_atarak=False, elden=False,
+             cift=(), kalan=("m5 m9", "si1 si2", "k3 k4")):
+    # Bitmis bir el kurar: 0 numara bitirenin yeri (eli bos); digerlerine `kalan` taslari verilir.
+    eller = [[]] + [taslar(k, 200 + 100 * i) for i, k in enumerate(kalan)]
+    el = El.kur(eller, taslar("si9", 500), _GOSTERGE, dagitan=0, sira=0)
+    for o in acanlar:
+        el.acti[o] = True
+    for o in cift:
+        el.cift_acti[o] = True
+    el.bitti = True
+    el.bitiren = bitiren
+    el.okey_atarak = okey_atarak
+    el.elden = elden
+    return el
+
+
+def test_berabere():
+    el = biten_el(bitiren=None)
+    assert [o["aciklama"] for o in el_sonu_ozeti(el)] == ["Berabere"] * 4
+    assert [o["puan"] for o in el_sonu_ozeti(el)] == [0, 0, 0, 0]
+
+
+def test_bitiren_ve_acamayan():
+    el = biten_el(acanlar=(0, 1, 3))      # 2 acamadi
+    o = el_sonu_ozeti(el)
+    assert o[0] == {"puan": 0, "aciklama": "Bitirdi"}
+    assert o[1] == {"puan": 14, "aciklama": "Elinde kalan: 14"}
+    assert o[2] == {"puan": 101, "aciklama": "Açamadı: 101"}
+    assert o[3] == {"puan": 7, "aciklama": "Elinde kalan: 7"}
+
+
+def test_elden_bitis():
+    el = biten_el(acanlar=(0,), elden=True)
+    o = el_sonu_ozeti(el)
+    assert o[0]["aciklama"] == "Bitirdi (elden)"
+    assert [x["aciklama"] for x in o[1:]] == ["Elden bitiş: 202"] * 3
+    assert [x["puan"] for x in o] == [0, 202, 202, 202]
+
+
+def test_okeyle_bitis_carpani():
+    el = biten_el(okey_atarak=True)
+    o = el_sonu_ozeti(el)
+    assert o[0]["aciklama"] == "Bitirdi (okeyle)"
+    assert o[1] == {"puan": 28, "aciklama": "Elinde kalan: 14 x2 (okeyle bitti)"}
+
+
+def test_bitiren_cift_carpani_ve_cift_acan_kendi_carpani():
+    el = biten_el(cift=(0, 1), okey_atarak=True)
+    o = el_sonu_ozeti(el)
+    assert o[0]["aciklama"] == "Bitirdi (okeyle) (çift)"
+    # 1 cift acti: 14*2 (kendi) *2 (okey) *2 (bitiren cift) = 112
+    assert o[1] == {"puan": 112, "aciklama":
+                    "Elinde kalan: 14 x2 (çift açtı) x2 (okeyle bitti) x2 (çift bitirdi)"}
+    assert o[2] == {"puan": 12, "aciklama": "Elinde kalan: 3 x2 (okeyle bitti) x2 (çift bitirdi)"}
+
+
+def test_cift_acan_kendi_carpani():
+    el = biten_el(cift=(2,))
+    assert el_sonu_ozeti(el)[2] == {"puan": 6, "aciklama": "Elinde kalan: 3 x2 (çift açtı)"}
+
+
+def test_cezalar_eklenir():
+    el = biten_el()
+    el.cezalar.append(CezaKaydi(1, 101, "islek"))
+    el.cezalar.append(CezaKaydi(1, 20, "yandan_acis"))
+    el.cezalar.append(CezaKaydi(2, 101, "okey_alindi"))
+    el.cezalar.append(CezaKaydi(3, 101, "okey_atma"))
+    el.cezalar.append(CezaKaydi(3, 5, "yeni_sebep"))
+    o = el_sonu_ozeti(el)
+    assert o[1] == {"puan": 135, "aciklama": "Elinde kalan: 14, İşlek attı +101, Yandan açış +20"}
+    assert o[2]["aciklama"] == "Elinde kalan: 3, Okeyi alındı +101"
+    assert o[3]["aciklama"] == "Elinde kalan: 7, Okey attı +101, yeni_sebep +5"
+
+
+def test_ceza_bitirene_de_yazilir():
+    el = biten_el()
+    el.cezalar.append(CezaKaydi(0, 101, "okey_alindi"))
+    assert el_sonu_ozeti(el)[0] == {"puan": 101, "aciklama": "Bitirdi, Okeyi alındı +101"}
+
+
+def test_puan_sonuc_ile_ayni():
+    el = biten_el(acanlar=(0, 1), cift=(1,), okey_atarak=True)
+    el.cezalar.append(CezaKaydi(3, 101, "islek"))
+    assert [o["puan"] for o in el_sonu_ozeti(el)] == el.sonuc()
+    el2 = biten_el(acanlar=(0,), elden=True)
+    assert [o["puan"] for o in el_sonu_ozeti(el2)] == el2.sonuc()
+
+
+def test_gorunumde_el_sonu():
+    m = Masa("ABCD", 0.0)
+    t = [m.katil(f"O{i}", 0.0) for i in range(4)]
+    m.islem(t[0], Baslat(tip="baslat"), 0.0)
+    assert m.gorunum(0, 0.0)["el_sonu"] is None
+    el = m.oyun.simdiki_el
+    m.islem(t[0], hamle(islem="at", kimlik=el.eller[0][0].kimlik), 1.0)
+    el.orta = el.orta[:1]
+    m.islem(t[1], hamle(islem="ortadan_cek"), 2.0)
+    m.islem(t[1], hamle(islem="at", kimlik=el.eller[1][0].kimlik), 3.0)
+    assert m.asama == "el_sonu"
+    g = m.gorunum(0, 4.0)["el_sonu"]
+    assert len(g) == 4 and g[0]["aciklama"].startswith("Berabere")

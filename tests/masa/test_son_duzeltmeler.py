@@ -71,6 +71,7 @@ def test_el_sonu_kalan():
     m, t = baslamis_masa()
     assert m.gorunum(0, 1.0)["el_sonu_kalan"] is None
     m.asama = "el_sonu"
+    m.oyun.simdiki_el.bitti = True    # el_sonu ozeti bitmis el ister
     m.el_sonu_zamani = 10.0
     assert m.gorunum(0, 15.0)["el_sonu_kalan"] == EL_SONU_BEKLEME - 5.0
     assert m.gorunum(0, 500.0)["el_sonu_kalan"] == 0.0

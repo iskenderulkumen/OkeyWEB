@@ -9,6 +9,7 @@ from okey.bot.bot import bot_oyna
 from okey.masa.ayarlar import (BOS_MASA_SURESI, BOT_GECIKME, DUSME_BEKLEME, EL_SONU_BEKLEME,
                                HAMLE_SURESI, ISIM_EN_AZ, ISIM_EN_COK, SOHBET_GORUNUM_SAYISI,
                                TEPKI_SURESI, VARSAYILAN_EL_SAYISI, YONETICI_DEVIR_SURESI)
+from okey.masa.el_sonu import el_sonu_ozeti
 from okey.masa.gorunum import el_gorunumu
 from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy, Cikar, Hamle, SonrakiEl, Sohbet, TekrarOyna, Tepki
 
@@ -254,6 +255,8 @@ class Masa:
                             if self.asama == "oyun" else None),
             "el_sonu_kalan": (max(0.0, EL_SONU_BEKLEME - (simdi - self.el_sonu_zamani))
                               if self.asama == "el_sonu" else None),
+            "el_sonu": (el_sonu_ozeti(oyun.simdiki_el)
+                        if self.asama in ("el_sonu", "bitti") else None),
             "sohbet": list(self.sohbet),
             "tepkiler": [t for t in self.tepkiler if simdi - t["zaman"] < TEPKI_SURESI],
             "surum": self.surum,
