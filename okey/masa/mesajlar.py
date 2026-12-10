@@ -40,6 +40,10 @@ class SonrakiEl(BaseModel):
     tip: Literal["sonraki_el"]
 
 
+class TekrarOyna(BaseModel):
+    tip: Literal["tekrar_oyna"]
+
+
 class Sohbet(BaseModel):
     tip: Literal["sohbet"]
     metin: str
@@ -86,7 +90,7 @@ class Hamle(BaseModel):
 
 # "tip" alanina bakarak dogru modeli secen birlesik tur.
 Mesaj = Annotated[
-    Union[BotKoy, BotKaldir, Ayar, Baslat, SonrakiEl, Sohbet, Tepki, Hamle],
+    Union[BotKoy, BotKaldir, Ayar, Baslat, SonrakiEl, TekrarOyna, Sohbet, Tepki, Hamle],
     Field(discriminator="tip"),
 ]
 _MESAJ_DOGRULAYICI = TypeAdapter(Mesaj)

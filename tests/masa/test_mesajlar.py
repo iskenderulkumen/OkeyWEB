@@ -1,7 +1,7 @@
 # Gelen mesaj semasinin testleri: gecerli mesajlar cozulur, bozuklar Turkce hata verir.
 import pytest
 
-from okey.masa.mesajlar import Hamle, MesajHatasi, Sohbet, Tepki, mesaj_coz
+from okey.masa.mesajlar import Hamle, MesajHatasi, Sohbet, Tepki, TekrarOyna, mesaj_coz
 
 
 def test_gecerli_hamleler():
@@ -82,3 +82,7 @@ def test_derin_ic_ice_girdi():
 def test_metin_olmayan_girdi():
     with pytest.raises(MesajHatasi, match="Mesaj okunamadı"):
         mesaj_coz(None)
+
+
+def test_tekrar_oyna_mesaji():
+    assert isinstance(mesaj_coz('{"tip":"tekrar_oyna"}'), TekrarOyna)

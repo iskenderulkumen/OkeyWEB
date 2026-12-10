@@ -10,7 +10,7 @@ from okey.masa.ayarlar import (BOS_MASA_SURESI, BOT_GECIKME, DUSME_BEKLEME, EL_S
                                HAMLE_SURESI, ISIM_EN_AZ, ISIM_EN_COK, SOHBET_GORUNUM_SAYISI,
                                TEPKI_SURESI, VARSAYILAN_EL_SAYISI, YONETICI_DEVIR_SURESI)
 from okey.masa.gorunum import el_gorunumu
-from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy, Hamle, SonrakiEl, Sohbet, Tepki
+from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy, Hamle, SonrakiEl, Sohbet, TekrarOyna, Tepki
 
 
 def metin_temiz_mi(metin: str) -> bool:
@@ -45,6 +45,7 @@ class Masa:
         self.oyun_no = 0                 # kacinci oyun (baslayinca artar)
         self.el_no = 0                   # oyunun kacinci eli (_yeni_el'de artar)
         self.oyun: Oyun | None = None
+        self.gecmis: list[dict] = []     # biten oyunlarin ozeti
         self.asama = "lobi"          # "lobi" | "oyun" | "el_sonu" | "bitti"
         self.surum = 0
         self.sohbet: list[dict] = []
@@ -85,6 +86,8 @@ class Masa:
             self._lobi_islemi(koltuk, mesaj, simdi)
         elif isinstance(mesaj, SonrakiEl):
             self._sonraki_el(koltuk, simdi)
+        elif isinstance(mesaj, TekrarOyna):
+            self._tekrar_oyna(koltuk, simdi)
         elif isinstance(mesaj, Hamle):
             self._hamle(koltuk, mesaj, simdi)
         elif isinstance(mesaj, Sohbet):
@@ -100,7 +103,9 @@ class Masa:
         # Once her sey dogrulanir, durum en sonda degisir.
         if koltuk != self.yonetici:
             raise MasaHatasi("Bunu sadece masayı açan yapabilir")
-        if self.asama != "lobi":
+        # Ayar lobide ve oyun bittikten sonra (tekrar oynamadan once) yapilabilir; digerleri yalniz lobide.
+        izinli = ("lobi", "bitti") if isinstance(mesaj, Ayar) else ("lobi",)
+        if self.asama not in izinli:
             raise MasaHatasi("Oyun zaten başladı")
         if isinstance(mesaj, (BotKoy, BotKaldir)) and mesaj.koltuk == self.yonetici:
             raise MasaHatasi("Kendi koltuğuna bunu yapamazsın")
@@ -119,10 +124,21 @@ class Masa:
         elif isinstance(mesaj, Baslat):
             if None in self.koltuklar:
                 raise MasaHatasi("4 koltuk dolmadan başlatılamaz")
-            self.oyun = Oyun(self.el_sayisi)
-            self.oyun_no += 1
-            self.el_no = 0
-            self._yeni_el(simdi)
+            self._yeni_oyun(simdi)
+
+    def _yeni_oyun(self, simdi: float) -> None:
+        # Secili el sayisiyla temiz bir oyun baslatir (baslat ve tekrar oyna kullanir).
+        self.oyun = Oyun(self.el_sayisi)
+        self.oyun_no += 1
+        self.el_no = 0
+        self._yeni_el(simdi)
+
+    def _tekrar_oyna(self, koltuk: int, simdi: float) -> None:
+        if koltuk != self.yonetici:
+            raise MasaHatasi("Bunu sadece masayı açan yapabilir")
+        if self.asama != "bitti":
+            raise MasaHatasi("Oyun bitmeden tekrar oynanamaz")
+        self._yeni_oyun(simdi)
 
     def _yeni_el(self, simdi: float) -> None:
         # Yeni eli dagitir ve oyun asamasina gecer (baslat, sonraki el ve zamanlayici kullanir).
@@ -138,6 +154,13 @@ class Masa:
         if self.asama == "oyun" and el.bitti:
             self.oyun.el_bitti()
             self.asama = "bitti" if self.oyun.bitti else "el_sonu"
+            if self.asama == "bitti":
+                # Oyun tam bu anda bitti: ozeti gecmise bir kez yaz.
+                self.gecmis.append({
+                    "oyun_no": self.oyun_no,
+                    "kazananlar": [self.koltuklar[k].isim for k in self.oyun.kazananlar()],
+                    "toplamlar": self.oyun.toplamlar(),
+                })
             self.el_sonu_zamani = simdi
 
     def _sonraki_el(self, koltuk: int, simdi: float) -> None:
@@ -215,6 +238,7 @@ class Masa:
             "el": el_gorunumu(oyun.simdiki_el, koltuk) if oyun and oyun.simdiki_el else None,
             "puanlar": ({"eller": oyun.el_puanlari, "toplam": oyun.toplamlar()}
                         if oyun else None),
+            "gecmis": list(self.gecmis),
             "kazananlar": oyun.kazananlar() if oyun and self.asama == "bitti" else None,
             "hamle_kalan": (max(0.0, HAMLE_SURESI - (simdi - self.tur_baslangic))
                             if self.asama == "oyun" else None),

@@ -3,7 +3,7 @@ import pytest
 
 from okey.kurallar.oyun import Oyun
 from okey.masa.masa import Masa, MasaHatasi
-from okey.masa.mesajlar import Baslat, BotKoy, Hamle, SonrakiEl
+from okey.masa.mesajlar import Ayar, Baslat, BotKoy, Hamle, SonrakiEl, TekrarOyna
 
 
 def iki_kisilik(bagli=(True, True)):
@@ -95,3 +95,80 @@ def test_yeni_yonetici_bot_koyabilir_ve_eski_koltuk_icin():
     # Kendi koltuguna bot koyma reddedilir.
     with pytest.raises(MasaHatasi, match="Kendi koltuğuna bunu yapamazsın"):
         m.islem(t[1], BotKoy(tip="bot_koy", koltuk=1), 134.0)
+
+
+# --- Tekrar oyna ve oyun gecmisi ---
+
+def bitmis_masa(el_sayisi=1):
+    # Yonetici insan + 3 bot; yoneticinin suresi dolunca bot oynar, oyun bitene kadar saat ilerler.
+    m = Masa("ABCD", 0.0)
+    t = m.katil("Ali", 0.0)
+    m.baglandi(t, 0.0)
+    for k in (1, 2, 3):
+        m.islem(t, BotKoy(tip="bot_koy", koltuk=k), 0.0)
+    m.islem(t, Ayar(tip="ayar", el_sayisi=el_sayisi), 0.0)
+    m.islem(t, Baslat(tip="baslat"), 0.0)
+    simdi = 0.0
+    for _ in range(2000):
+        if m.asama == "bitti":
+            return m, t, simdi
+        simdi += 31.0
+        m.baglandi(t, simdi)   # kopuk sayilmasin
+        m.zaman_kontrol(simdi)
+    raise AssertionError("oyun bitmedi")
+
+
+def test_oyun_bitince_gecmise_yazilir():
+    m, t, simdi = bitmis_masa()
+    assert m.asama == "bitti"
+    assert len(m.gecmis) == 1
+    kayit = m.gecmis[0]
+    assert kayit["oyun_no"] == 1
+    assert kayit["kazananlar"] == [m.koltuklar[k].isim for k in m.oyun.kazananlar()]
+    assert kayit["toplamlar"] == m.oyun.toplamlar()
+    # Bitti asamasinda zaman gecse de ikinci kayit eklenmez.
+    m.zaman_kontrol(simdi + 100.0)
+    assert len(m.gecmis) == 1
+    assert m.gorunum(0, simdi)["gecmis"] == m.gecmis
+
+
+def test_tekrar_oyna():
+    m, t, simdi = bitmis_masa()
+    isimler = [k.isim for k in m.koltuklar]
+    botlar = [k.bot for k in m.koltuklar]
+    m.islem(t, Ayar(tip="ayar", el_sayisi=3), simdi)
+    m.islem(t, TekrarOyna(tip="tekrar_oyna"), simdi)
+    assert m.asama == "oyun"
+    assert m.oyun_no == 2 and m.el_no == 1
+    assert m.oyun.el_sayisi == 3
+    assert m.oyun.el_puanlari == []
+    assert [k.isim for k in m.koltuklar] == isimler
+    assert [k.bot for k in m.koltuklar] == botlar
+    assert len(m.gecmis) == 1
+
+
+def test_tekrar_oyna_sadece_yonetici_ve_bitti():
+    m, t, simdi = bitmis_masa()
+    # Yonetici olmayan: koltuk 1'i insana cevir.
+    m.koltuklar[1].bot = False
+    m.koltuklar[1].token = "veli-token"
+    surum = m.surum
+    with pytest.raises(MasaHatasi, match="Bunu sadece masayı açan yapabilir"):
+        m.islem("veli-token", TekrarOyna(tip="tekrar_oyna"), simdi)
+    assert m.surum == surum
+    # Bitmemis asamalar
+    for asama in ("lobi", "oyun", "el_sonu"):
+        m.asama = asama
+        with pytest.raises(MasaHatasi, match="Oyun bitmeden tekrar oynanamaz"):
+            m.islem(t, TekrarOyna(tip="tekrar_oyna"), simdi)
+        assert m.surum == surum
+
+
+def test_ayar_oyun_sirasinda_reddedilir():
+    m = Masa("ABCD", 0.0)
+    t = [m.katil(f"O{i}", 0.0) for i in range(4)]
+    m.islem(t[0], Baslat(tip="baslat"), 0.0)
+    surum = m.surum
+    with pytest.raises(MasaHatasi, match="Oyun zaten başladı"):
+        m.islem(t[0], Ayar(tip="ayar", el_sayisi=2), 1.0)
+    assert m.surum == surum
