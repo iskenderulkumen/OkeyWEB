@@ -4,6 +4,7 @@
 import pytest
 
 from okey.kurallar.el import CezaKaydi, El, HamleHatasi
+from okey.kurallar.isleme import isle_dene
 from okey.kurallar.per import per_cozumle
 from tests.yardimci import taslar
 
@@ -411,3 +412,33 @@ def test_isle_gecersiz_konum_grup_icin_de():
     with pytest.raises(HamleHatasi, match="Geçersiz konum"):
         el.isle(0, 100, 0, "orta")
     assert durum(el) == once
+
+
+def test_sonradan_islenen_okey_alininca_ceza_yok():
+    # Sahip 2 "k5 k6 k7" acti (okeysiz). Biri sonradan okeyi (s8) sona isledi:
+    # k5 k6 k7 s8 -> s8 = k8. Oyuncu 0 gercek k8 ile okeyi alir: kimseye ceza yok.
+    k8 = taslar("k8", 100)[0]
+    el = kur([k8] + taslar("m1 m3", 110))
+    per = per_cozumle(taslar("k5 k6 k7", 600), el.okey)
+    per.sahip = 2
+    islenmis = isle_dene(per, taslar("s8", 700)[0], "son", el.okey)
+    el.yer_perler.append(islenmis)
+    el.acti[2] = True
+    el.acti[0] = True
+    joker = el.okey_al(0, k8.kimlik, 0)
+    assert el.okey.joker_mi(joker) and joker in el.eller[0]
+    assert el.cezalar == []
+
+
+def test_acilista_olan_okey_islemeden_sonra_da_cezali():
+    # Okeyli acilan per sonradan islense de acilistaki okey alininca sahibe 101.
+    k6 = taslar("k6", 100)[0]
+    el = kur([k6] + taslar("m1 m3", 110))
+    per = per_cozumle(taslar("k5 s8 k7", 600), el.okey)
+    per.sahip = 2
+    per = isle_dene(per, taslar("k8", 700)[0], "son", el.okey)
+    el.yer_perler.append(per)
+    el.acti[2] = True
+    el.acti[0] = True
+    el.okey_al(0, k6.kimlik, 0)
+    assert el.cezalar == [CezaKaydi(2, 101, "okey_alindi")]

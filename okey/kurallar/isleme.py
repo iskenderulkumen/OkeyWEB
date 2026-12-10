@@ -20,6 +20,7 @@ def isle_dene(per: Per, tas: Tas, konum: str, okey: Okey) -> Per | None:
     yeni = _ayni_turde_coz(yeni_taslar, per.tur, okey)
     if yeni is not None:
         yeni.sahip = per.sahip
+        yeni.acilis_okeyleri = per.acilis_okeyleri
     return yeni
 
 
@@ -33,6 +34,7 @@ def okey_alma_dene(per: Per, tas: Tas, okey: Okey) -> tuple[Per, Tas] | None:
         yeni = _ayni_turde_coz(yeni_taslar, per.tur, okey)
         if yeni is not None:
             yeni.sahip = per.sahip
+            yeni.acilis_okeyleri = per.acilis_okeyleri
             return yeni, per.taslar[i]
     return None
 

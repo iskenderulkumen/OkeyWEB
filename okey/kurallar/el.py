@@ -321,6 +321,7 @@ class El:
         self.yere_indirdi = True
         if self.yandan_alinan == tas:
             self.yandan_alinan = None
-        if per.sahip != o:
+        # Ceza sadece per açılırken içinde olan okey alınırsa, peri açana yazılır.
+        if per.sahip != o and joker.kimlik in per.acilis_okeyleri:
             self.cezalar.append(CezaKaydi(per.sahip, 101, "okey_alindi"))
         return joker

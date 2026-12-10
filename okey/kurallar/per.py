@@ -12,6 +12,10 @@ class Per:
     renk: str | None       # seri rengi; grupta None
     sayilar: list[int]     # her konumun temsil ettiği sayı (seri: [12, 13, 1])
     sahip: int = -1
+    # Per ilk kurulduğunda (açılırken) içinde olan okeylerin kimlikleri.
+    # Sadece bu okeyler alınırsa peri açana ceza yazılır; sonradan
+    # işlenen okey alınırsa ceza yok.
+    acilis_okeyleri: frozenset[int] = frozenset()
 
     def joker_konumlari(self, okey: Okey) -> list[int]:
         # Jokerin durduğu konumların sırası.
@@ -67,7 +71,10 @@ def _grup_dene(taslar: list[Tas], okey: Okey) -> Per | None:
 
 def per_cozumle(taslar: list[Tas], okey: Okey) -> Per | None:
     # Önce seri, olmazsa grup denenir; ikisi de olmazsa geçersiz (None).
-    return _seri_dene(taslar, okey) or _grup_dene(taslar, okey)
+    per = _seri_dene(taslar, okey) or _grup_dene(taslar, okey)
+    if per is not None:
+        per.acilis_okeyleri = frozenset(t.kimlik for t in taslar if okey.joker_mi(t))
+    return per
 
 
 def per_toplami(per: Per) -> int:
