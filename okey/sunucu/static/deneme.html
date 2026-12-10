@@ -98,6 +98,7 @@ const $ = (id) => document.getElementById(id);
 let kod = null, token = null, ws = null;
 let sonSurum = -1;            // en son çizilen durumun sürümü
 let durum = null;             // en son çizilen durum
+let sayac = null;             // kalan süre geri sayım zamanlayıcısı
 let secili = new Set();       // seçili taş kimlikleri
 
 // Kullanıcı metni her zaman textContent ile yazılır.
@@ -163,7 +164,15 @@ function baglan(k, t) {
   };
   ws.onclose = (o) => {
     $("baglanti").textContent = "kapandı (" + o.code + ")";
-    if (o.code === 4404) { $("sonHata").textContent = "Masa ya da anahtar geçersiz."; }
+    if (o.code === 4404) {
+      // Kayıtlı anahtar artık geçersiz: sil, giriş formunu geri getir.
+      localStorage.removeItem("okey_" + kod);
+      $("oyun").hidden = true; $("giris").hidden = false;
+      $("kod").value = kod;
+      $("girisHata").textContent = "Masa ya da anahtar geçersiz. Yeniden katıl.";
+      history.replaceState(null, "", "/");
+      ws = null; durum = null; sonSurum = -1;
+    }
   };
 }
 function gonder(nesne) {
@@ -177,7 +186,15 @@ function ciz() {
   const d = durum;
   $("masaKodu").textContent = d.kod;
   $("asama").textContent = d.asama;
-  $("kalan").textContent = d.hamle_kalan === null ? "-" : Math.round(d.hamle_kalan) + " sn (çizildiği an)";
+  // Kalan süre, durum geldiği andan itibaren yerelde geri sayar.
+  clearInterval(sayac);
+  if (d.hamle_kalan === null) { $("kalan").textContent = "-"; }
+  else {
+    const bitis = Date.now() + d.hamle_kalan * 1000;
+    const guncelle = () => { $("kalan").textContent = Math.max(0, Math.round((bitis - Date.now()) / 1000)) + " sn"; };
+    guncelle();
+    sayac = setInterval(guncelle, 500);
+  }
   $("sira").textContent = d.el ? "koltuk " + d.el.sira + " (" + d.el.asama + ")" : "-";
   $("yonetim").hidden = !d.yonetici;
 
@@ -236,8 +253,11 @@ function ciz() {
   d.sohbet.forEach((s) => so.appendChild(yeni("div", s.isim + ": " + s.metin)));
   so.scrollTop = so.scrollHeight;
   const te = $("tepkiler"); temizle(te);
-  d.tepkiler.forEach((t) => te.appendChild(yeni("div",
-    (d.koltuklar[t.koltuk] ? d.koltuklar[t.koltuk].isim : "?") + ": " + t.metin)));
+  d.tepkiler.forEach((t) => {
+    const satir = yeni("div", (d.koltuklar[t.koltuk] ? d.koltuklar[t.koltuk].isim : "?") + ": " + t.metin);
+    te.appendChild(satir);
+    setTimeout(() => satir.remove(), 3000);   // 3 sn sonra ekrandan kalkar
+  });
 }
 
 // --- Düğmeler ---

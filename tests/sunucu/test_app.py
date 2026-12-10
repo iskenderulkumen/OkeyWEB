@@ -246,3 +246,11 @@ def test_olu_baglanti_yayini_durdurmaz(client, app):
         durum_bekle(ws)
         ws.send_json({"tip": "sohbet", "metin": "selam"})
         assert durum_bekle(ws)["sohbet"][-1]["metin"] == "selam"
+
+
+def test_deneme_sayfasi_gecersiz_anahtardan_kurtulur(client):
+    # 4404 (masa/anahtar gecersiz) gelince kayitli anahtar silinmeli, giris formu donmeli.
+    html = client.get("/").text
+    assert "4404" in html
+    assert 'removeItem("okey_"' in html
+    assert "setInterval" in html      # kalan sure yerelde geri sayar
