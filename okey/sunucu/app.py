@@ -47,16 +47,20 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
             try:
                 await ws.send_json({"tip": "durum", "durum": masa.gorunum(koltuk, simdi)})
             except Exception:
-                # Ölü bağlantı: hatayı yut. Kaydı, o bağlantının kendi işleyicisi
+                # Ölü bağlantı: sadece kaydet. Kaydı, o bağlantının kendi işleyicisi
                 # kapanırken siler (ve oyuncuyu "kopuk" yapar).
-                pass
+                log.warning("Gönderilemedi: masa %s", kod, exc_info=True)
 
     async def tik() -> None:
         # Tek tık: her masada süreleri işlet, değişen masaları yayınla, boş masaları sil.
         simdi = saat()
         for kod, masa in list(salon.masalar.items()):
-            if masa.zaman_kontrol(simdi):
-                await yayinla(kod)
+            try:
+                if masa.zaman_kontrol(simdi):
+                    await yayinla(kod)
+            except Exception:
+                # Bir masanın hatası diğer masaların işleyişini durdurmasın.
+                log.exception("Tık hatası: masa %s", kod)
         for kod in salon.temizle(saat()):
             baglantilar.pop(kod, None)
 
@@ -102,6 +106,7 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
         except MasaHatasi as e:
             durum = 404 if str(e) == "Masa bulunamadı" else 400
             return JSONResponse({"hata": str(e)}, status_code=durum)
+        await yayinla(masa.kod)       # bağlı olanlar yeni koltuğu hemen görsün
         return {"kod": masa.kod, "token": token}
 
     @app.get("/")

@@ -254,3 +254,43 @@ def test_deneme_sayfasi_gecersiz_anahtardan_kurtulur(client):
     assert "4404" in html
     assert 'removeItem("okey_"' in html
     assert "setInterval" in html      # kalan sure yerelde geri sayar
+
+
+@pytest.mark.parametrize("isim", ["x\\ud800", "a\\u0000b"])
+def test_http_gecersiz_karakterli_isim_400(client, isim):
+    # JSON kaçışını elle yazıyoruz: istemci tek başına duran vekil karakteri gönderemez.
+    ham = ('{"isim": "%s"}' % isim).encode()
+    basliklar = {"content-type": "application/json"}
+    cevap = client.post("/api/masa", content=ham, headers=basliklar)
+    assert cevap.status_code == 400
+    assert cevap.json() == {"hata": "İsim geçersiz karakter içeriyor"}
+    acan = masa_ac(client)
+    cevap = client.post(f"/api/masa/{acan['kod']}/katil", content=ham, headers=basliklar)
+    assert cevap.status_code == 400
+
+
+def test_http_katilinca_baglilara_yayin(client):
+    acan = masa_ac(client)
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws:
+        durum_bekle(ws)
+        katil(client, acan["kod"], "Veli")
+        assert durum_bekle(ws)["koltuklar"][1]["isim"] == "Veli"
+
+
+def test_bir_masanin_hatasi_digerini_durdurmaz(client, app, saat):
+    a = masa_ac(client, "Ali")
+    b = masa_ac(client, "Veli")
+    salon = app.state.salon
+
+    def patla(simdi):
+        raise RuntimeError("masa bozuk")
+
+    salon.masalar[a["kod"]].zaman_kontrol = patla
+    saat.t = 5.0
+    # b masasi icin degisiklik uret: bot gecikmesi gececek bir oyun gerekir; basitce
+    # b'nin zaman_kontrol'unu True dondurup yayini gozlemleriz.
+    salon.masalar[b["kod"]].zaman_kontrol = lambda simdi: True
+    with client.websocket_connect(ws_adresi(b["kod"], b["token"])) as ws:
+        durum_bekle(ws)
+        client.portal.call(app.state.tik)
+        assert durum_bekle(ws)["kod"] == b["kod"]

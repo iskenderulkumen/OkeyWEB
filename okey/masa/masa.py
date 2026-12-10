@@ -1,6 +1,6 @@
-# Masa: bir oda. Lobiyi (katilim, koltuklar, yonetici, bot, ayar) ve oyunu yonetir.
+# Masa: bir oda. Lobiyi (katilim, koltuklar, yonetici, bot, ayar), oyunu (hamle, el sonu),
+# baglanti durumunu (baglandi/koptu), sohbet/tepkiyi ve zaman isleyisini (zaman_kontrol) yonetir.
 # Her basarili degisiklik "surum"u arttirir; hata olursa hicbir sey degismez.
-# Sonraki gorevler (hamle, el sonu, baglanti) bu sinifa yeni yontemler ekler.
 import secrets
 from dataclasses import dataclass
 
@@ -11,6 +11,15 @@ from okey.masa.ayarlar import (BOS_MASA_SURESI, BOT_GECIKME, DUSME_BEKLEME, EL_S
                                TEPKI_SURESI, VARSAYILAN_EL_SAYISI)
 from okey.masa.gorunum import el_gorunumu
 from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy, Hamle, SonrakiEl, Sohbet, Tepki
+
+
+def metin_temiz_mi(metin: str) -> bool:
+    # Tek basina duran vekil karakter ve NUL, gorunumun UTF-8 gonderimini bozar.
+    try:
+        metin.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return "\x00" not in metin
 
 
 class MasaHatasi(Exception):
@@ -40,17 +49,21 @@ class Masa:
         self.son_etkinlik = simdi
         self.tur_baslangic = simdi       # sirasi gelenin turu ne zaman basladi
         self.el_sonu_zamani: float | None = None
+        self.sonraki_id = 1              # sohbet ve tepki kayitlarina verilen artan kimlik
 
     def katil(self, isim: str, simdi: float) -> str:
         isim = isim.strip()
         if not ISIM_EN_AZ <= len(isim) <= ISIM_EN_COK:
             raise MasaHatasi(f"İsim {ISIM_EN_AZ}-{ISIM_EN_COK} karakter olmalı")
+        if not metin_temiz_mi(isim):
+            raise MasaHatasi("İsim geçersiz karakter içeriyor")
         if self.asama != "lobi":
             raise MasaHatasi("Oyun başladı")
         if None not in self.koltuklar:
             raise MasaHatasi("Masa dolu")
         token = secrets.token_urlsafe(16)
-        self.koltuklar[self.koltuklar.index(None)] = Koltuk(isim=isim, token=token)
+        self.koltuklar[self.koltuklar.index(None)] = Koltuk(isim=isim, token=token,
+                                                          kopma_zamani=simdi)
         self.surum += 1
         self.son_etkinlik = simdi
         return token
@@ -157,20 +170,23 @@ class Masa:
         self._el_kontrol(simdi)
 
     def _sohbet(self, koltuk: int, mesaj: Sohbet, simdi: float) -> None:
-        try:
-            mesaj.metin.encode("utf-8")    # tek basina duran vekil karakter hata verir
-        except UnicodeEncodeError:
+        if not metin_temiz_mi(mesaj.metin):
             raise MasaHatasi("Mesaj geçersiz karakter içeriyor")
-        if "\x00" in mesaj.metin:
-            raise MasaHatasi("Mesaj geçersiz karakter içeriyor")
-        self.sohbet.append({"koltuk": koltuk, "isim": self.koltuklar[koltuk].isim,
+        self.sohbet.append({"id": self._yeni_id(), "koltuk": koltuk,
+                            "isim": self.koltuklar[koltuk].isim,
                             "metin": mesaj.metin, "zaman": simdi})
         del self.sohbet[:-SOHBET_GORUNUM_SAYISI]
 
     def _tepki(self, koltuk: int, mesaj: Tepki, simdi: float) -> None:
         # Suresi dolan tepkiler listeden atilir, liste buyumez.
         self.tepkiler = [t for t in self.tepkiler if simdi - t["zaman"] < TEPKI_SURESI]
-        self.tepkiler.append({"koltuk": koltuk, "metin": mesaj.metin, "zaman": simdi})
+        self.tepkiler.append({"id": self._yeni_id(), "koltuk": koltuk,
+                              "metin": mesaj.metin, "zaman": simdi})
+
+    def _yeni_id(self) -> int:
+        kimlik = self.sonraki_id
+        self.sonraki_id += 1
+        return kimlik
 
     def gorunum(self, koltuk: int, simdi: float) -> dict:
         oyun = self.oyun
@@ -191,6 +207,8 @@ class Masa:
             "kazananlar": oyun.kazananlar() if oyun and self.asama == "bitti" else None,
             "hamle_kalan": (max(0.0, HAMLE_SURESI - (simdi - self.tur_baslangic))
                             if self.asama == "oyun" else None),
+            "el_sonu_kalan": (max(0.0, EL_SONU_BEKLEME - (simdi - self.el_sonu_zamani))
+                              if self.asama == "el_sonu" else None),
             "sohbet": list(self.sohbet),
             "tepkiler": [t for t in self.tepkiler if simdi - t["zaman"] < TEPKI_SURESI],
             "surum": self.surum,
@@ -206,6 +224,7 @@ class Masa:
         self.son_etkinlik = simdi
 
     def koptu(self, token: str, simdi: float) -> None:
+        # Baglanti dustu: DUSME_BEKLEME dolunca zaman_kontrol koltugu bota devreder.
         koltuk = self._koltuk_nesnesi(token)
         koltuk.bagli = False
         koltuk.kopma_zamani = simdi
