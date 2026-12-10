@@ -4,7 +4,7 @@
 import asyncio
 import logging
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Callable
 
@@ -75,15 +75,19 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
         gorev = asyncio.create_task(tik_dongusu())
         yield
         gorev.cancel()
+        with suppress(asyncio.CancelledError):
+            await gorev            # görev gerçekten bitene kadar bekle
 
     app = FastAPI(lifespan=lifespan)
     app.state.salon = salon
     app.state.tik = tik
+    app.state.baglantilar = baglantilar
 
     # --- HTTP ---
+    # Uçlar "async def": masa durumuna sadece olay döngüsünden dokunulur (ayrı iş parçacığı yok).
 
     @app.post("/api/masa")
-    def masa_ac(govde: IsimGovdesi):
+    async def masa_ac(govde: IsimGovdesi):
         try:
             kod, token = salon.masa_ac(govde.isim, saat())
         except MasaHatasi as e:
@@ -91,7 +95,7 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
         return {"kod": kod, "token": token}
 
     @app.post("/api/masa/{kod}/katil")
-    def masaya_katil(kod: str, govde: IsimGovdesi):
+    async def masaya_katil(kod: str, govde: IsimGovdesi):
         try:
             masa = salon.masa_bul(kod)
             token = masa.katil(govde.isim, saat())
@@ -124,17 +128,24 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
         masa_baglantilari = baglantilar.setdefault(kod, {})
         eski = masa_baglantilari.get(token)
         masa_baglantilari[token] = ws
-        if eski is not None:
-            try:
-                await eski.close(code=4000)
-            except Exception:
-                pass
-
-        masa.baglandi(token, saat())
-        await yayinla(kod)
         try:
+            # Kayıttan hemen sonra try başlar: ne olursa olsun finally kaydı temizler.
+            if eski is not None:
+                try:
+                    await eski.close(code=4000)
+                except Exception:
+                    pass
+            masa.baglandi(token, saat())
+            await yayinla(kod)
             while True:
-                ham = await ws.receive_text()
+                gelen = await ws.receive()
+                if gelen["type"] == "websocket.disconnect":
+                    break
+                ham = gelen.get("text")
+                if ham is None:
+                    # Metin yerine ikili (bytes) çerçeve geldi: okunamaz.
+                    await ws.send_json({"tip": "hata", "mesaj": "Mesaj okunamadı"})
+                    continue
                 try:
                     masa.islem(token, mesaj_coz(ham), saat())
                 except (MesajHatasi, MasaHatasi, HamleHatasi) as e:

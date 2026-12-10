@@ -1,5 +1,7 @@
 # Sunucu testleri: HTTP ile masa açma/katılma ve WebSocket üzerinden oyun akışı.
 # Sahte saat kullanılır; tık döngüsü testte beklenmez, app.state.tik doğrudan çağrılır.
+import inspect
+
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -200,3 +202,39 @@ def test_kopunca_digerlerine_yayin(client):
             durum_bekle(ws1)
             assert durum_bekle(ws0)["koltuklar"][1]["bagli"] is True
         assert durum_bekle(ws0)["koltuklar"][1]["bagli"] is False
+
+
+def test_http_uclari_olay_dongusunde_calisir(app):
+    # Senkron "def" uçlar ayrı bir iş parçacığında çalışır ve masa durumuyla yarışır.
+    # Masa/salon durumuna sadece olay döngüsünden dokunulmalı: uçlar "async def" olmalı.
+    yollar = {"/api/masa", "/api/masa/{kod}/katil"}
+    uclar = [r.endpoint for r in app.routes if getattr(r, "path", None) in yollar]
+    assert len(uclar) == 2
+    assert all(inspect.iscoroutinefunction(uc) for uc in uclar)
+
+
+def test_ikili_cerceve_baglantiyi_koparmaz(client):
+    acan = masa_ac(client)
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws:
+        durum_bekle(ws)
+        ws.send_bytes(b"\x00\x01")
+        assert ws.receive_json() == {"tip": "hata", "mesaj": "Mesaj okunamadı"}
+        ws.send_json({"tip": "bot_koy", "koltuk": 1})
+        assert durum_bekle(ws)["koltuklar"][1]["bot"] is True
+
+
+class OluBaglanti:
+    # Gönderimde hata veren sahte bağlantı (kopmuş bir soketi taklit eder).
+    async def send_json(self, veri):
+        raise RuntimeError("bağlantı ölü")
+
+
+def test_olu_baglanti_yayini_durdurmaz(client, app):
+    acan = masa_ac(client)
+    katilan = katil(client, acan["kod"], "Veli")
+    # Ölü bağlantı kayıtta canlı olandan önce durur, yayın önce ona denk gelir.
+    app.state.baglantilar[acan["kod"]] = {katilan["token"]: OluBaglanti()}
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws:
+        durum_bekle(ws)
+        ws.send_json({"tip": "sohbet", "metin": "selam"})
+        assert durum_bekle(ws)["sohbet"][-1]["metin"] == "selam"
