@@ -8,7 +8,7 @@ from okey.kurallar.oyun import Oyun
 from okey.bot.bot import bot_oyna
 from okey.masa.ayarlar import (BOS_MASA_SURESI, BOT_GECIKME, DUSME_BEKLEME, EL_SONU_BEKLEME,
                                HAMLE_SURESI, ISIM_EN_AZ, ISIM_EN_COK, SOHBET_GORUNUM_SAYISI,
-                               TEPKI_SURESI, VARSAYILAN_EL_SAYISI)
+                               TEPKI_SURESI, VARSAYILAN_EL_SAYISI, YONETICI_DEVIR_SURESI)
 from okey.masa.gorunum import el_gorunumu
 from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy, Hamle, SonrakiEl, Sohbet, Tepki
 
@@ -41,6 +41,9 @@ class Masa:
         self.kod = kod
         self.koltuklar: list[Koltuk | None] = [None] * 4
         self.el_sayisi = VARSAYILAN_EL_SAYISI
+        self.yonetici = 0                # masayi yoneten koltuk (kopunca devredilir)
+        self.oyun_no = 0                 # kacinci oyun (baslayinca artar)
+        self.el_no = 0                   # oyunun kacinci eli (_yeni_el'de artar)
         self.oyun: Oyun | None = None
         self.asama = "lobi"          # "lobi" | "oyun" | "el_sonu" | "bitti"
         self.surum = 0
@@ -95,10 +98,12 @@ class Masa:
 
     def _lobi_islemi(self, koltuk: int, mesaj, simdi: float) -> None:
         # Once her sey dogrulanir, durum en sonda degisir.
-        if koltuk != 0:
+        if koltuk != self.yonetici:
             raise MasaHatasi("Bunu sadece masayı açan yapabilir")
         if self.asama != "lobi":
             raise MasaHatasi("Oyun zaten başladı")
+        if isinstance(mesaj, (BotKoy, BotKaldir)) and mesaj.koltuk == self.yonetici:
+            raise MasaHatasi("Kendi koltuğuna bunu yapamazsın")
         if isinstance(mesaj, BotKoy):
             if self.koltuklar[mesaj.koltuk] is not None:
                 raise MasaHatasi("Koltuk dolu")
@@ -115,11 +120,14 @@ class Masa:
             if None in self.koltuklar:
                 raise MasaHatasi("4 koltuk dolmadan başlatılamaz")
             self.oyun = Oyun(self.el_sayisi)
+            self.oyun_no += 1
+            self.el_no = 0
             self._yeni_el(simdi)
 
     def _yeni_el(self, simdi: float) -> None:
         # Yeni eli dagitir ve oyun asamasina gecer (baslat, sonraki el ve zamanlayici kullanir).
         self.oyun.yeni_el()
+        self.el_no += 1
         self.asama = "oyun"
         self.tur_baslangic = simdi
         self.el_sonu_zamani = None
@@ -133,7 +141,7 @@ class Masa:
             self.el_sonu_zamani = simdi
 
     def _sonraki_el(self, koltuk: int, simdi: float) -> None:
-        if koltuk != 0:
+        if koltuk != self.yonetici:
             raise MasaHatasi("Bunu sadece masayı açan yapabilir")
         if self.asama != "el_sonu":
             raise MasaHatasi("Şu an sonraki ele geçilemez")
@@ -194,8 +202,11 @@ class Masa:
             "kod": self.kod,
             "asama": self.asama,
             "ben": koltuk,
-            "yonetici": koltuk == 0,
+            "yonetici": koltuk == self.yonetici,
             "el_sayisi": self.el_sayisi,
+            "yonetici_koltuk": self.yonetici,
+            "oyun_no": self.oyun_no,
+            "el_no": self.el_no,
             "koltuklar": [
                 None if k is None else
                 {"isim": k.isim, "bot": k.bot, "bagli": k.bagli, "bot_devrede": k.bot_devrede}
@@ -249,6 +260,9 @@ class Masa:
                     and simdi - koltuk.kopma_zamani >= DUSME_BEKLEME):
                 koltuk.bot_devrede = True
                 degisti = True
+        # 1b) Lobide ya da oyun bittikten sonra kopuk yonetici yonetimi birakir.
+        if self._yonetici_devret(simdi):
+            degisti = True
         # 2) Sirasi gelen botsa kisa gecikmeyle, bagli insansa hamle suresi dolunca bot oynar.
         if self.asama == "oyun":
             el = self.oyun.simdiki_el
@@ -267,6 +281,26 @@ class Masa:
         if degisti:
             self.surum += 1
         return degisti
+
+    def _yonetici_devret(self, simdi: float) -> bool:
+        # Oyun sirasinda yonetici degismez (kimse oyunu yarida yonetmiyor zaten).
+        if self.asama not in ("lobi", "bitti"):
+            return False
+        mevcut = self.koltuklar[self.yonetici]
+        if mevcut is not None:
+            kopuk_suresi_doldu = (not mevcut.bot and not mevcut.bagli
+                                  and mevcut.kopma_zamani is not None
+                                  and simdi - mevcut.kopma_zamani >= YONETICI_DEVIR_SURESI)
+            if not kopuk_suresi_doldu:
+                return False
+        # Yoneticiden sonraki sirayla ilk BAGLI insana gecilir (bot yonetici olamaz).
+        for fark in (1, 2, 3):
+            sira = (self.yonetici + fark) % 4
+            aday = self.koltuklar[sira]
+            if aday is not None and not aday.bot and aday.bagli:
+                self.yonetici = sira
+                return True
+        return False
 
     def bos_mu(self, simdi: float) -> bool:
         # Bagli insan yoksa ve uzun suredir etkinlik yoksa masa silinebilir.

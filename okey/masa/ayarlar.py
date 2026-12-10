@@ -6,6 +6,7 @@ DUSME_BEKLEME = 30.0       # baglantisi kopan oyuncuyu bekleme suresi (sn)
 BOT_GECIKME = 1.0          # bot oynamadan once bekler (sn)
 EL_SONU_BEKLEME = 15.0     # yeni el baslamadan once bekleme (sn)
 BOS_MASA_SURESI = 1800.0   # bos kalan masa bu sureden sonra silinir (sn)
+YONETICI_DEVIR_SURESI = 30.0   # kopuk yonetici bu sureden sonra yonetimi birakir (sn)
 
 VARSAYILAN_EL_SAYISI = 9
 

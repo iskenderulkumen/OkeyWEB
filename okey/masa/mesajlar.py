@@ -13,8 +13,8 @@ class MesajHatasi(Exception):
     """Gelen mesaj okunamadi ya da gecersiz; metin oyuncuya gosterilir."""
 
 
-# Koltuk 1-3 arasi (0 yonetici); StrictInt: "2" gibi metinler kabul edilmez.
-Koltuk = Annotated[StrictInt, Field(ge=1, le=3)]
+# Koltuk 0-3 arasi; StrictInt: "2" gibi metinler kabul edilmez.
+Koltuk = Annotated[StrictInt, Field(ge=0, le=3)]
 
 
 class BotKoy(BaseModel):

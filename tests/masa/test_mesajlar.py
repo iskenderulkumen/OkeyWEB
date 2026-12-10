@@ -18,7 +18,7 @@ def test_bozuk_mesajlar():
         ('{"tip":"hamle","islem":"at"}', "Geçersiz mesaj"),                 # kimlik eksik
         ('{"tip":"hamle","islem":"isle","kimlik":1,"per_no":"2","konum":"son"}', "Geçersiz mesaj"),
         ('{"tip":"hamle","islem":"isle","kimlik":1,"per_no":0,"konum":"orta"}', "Geçersiz mesaj"),
-        ('{"tip":"bot_koy","koltuk":0}', "Geçersiz mesaj"),
+        ('{"tip":"bot_koy","koltuk":4}', "Geçersiz mesaj"),
         ('{"tip":"sohbet","metin":"   "}', "Mesaj 1-200 karakter olmalı"),
         ('{"tip":"tepki","metin":"selam"}', "Bilinmeyen tepki"),
     ]:
