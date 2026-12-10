@@ -311,3 +311,17 @@ def test_sira_ve_asama_kontrolu():
     el2 = kur(taslar("k1 k3", 100))
     with pytest.raises(HamleHatasi, match="Zaten taş çektin"):
         el2.yandan_cek(0)
+
+
+def test_yere_indirdikten_sonra_geri_birakamaz():
+    # Acmis oyuncu yandan m9 alir, baska bir tasi (k8) perine isler;
+    # artik yandan aldigini geri birakamaz.
+    el = kur(taslar("k8 m1 m3", 100), asama="cek", atilan3=taslar("m9", 700))
+    yer_per(el, "k5 k6 k7", sahip=2)
+    el.acti[0] = True
+    el.yandan_cek(0)
+    el.isle(0, 100, 0, "son")
+    once = durum(el)
+    with pytest.raises(HamleHatasi, match="Yere taş indirdikten sonra geri bırakamazsın"):
+        el.geri_birak(0)
+    assert durum(el) == once
