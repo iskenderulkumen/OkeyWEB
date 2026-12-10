@@ -19,14 +19,14 @@
 - 106 taş: 4 renk × 1-13 × 2 + 2 sahte okey. Dağıtan 22, diğerleri 21 taş. 1 gösterge. Ortada 20 taş kalır.
 - Okey: göstergenin aynı renkte bir üstü (13 -> 1). Sahte okey okeyin değerini taşır.
 - Açış: seri/grup toplamı >= 101, veya >= 5 çift.
-- Cezalar: işlek atmak +101 (atana); okeyi alınan per sahibine +101; yandan alıp açılırsa atana taş değeri × 10 (çift açışta × 20).
+- Cezalar: işlek atmak +101 (atana); okey (joker) atmak +101 (atana; son taşla bitişte yazılmaz); okeyi alınan per sahibine +101; yandan alıp açılırsa atana taş değeri × 10 (çift açışta × 20).
 - El sonu: bitiren 0; açmayan 101; açmış = eldeki toplam (okey 101); çift açan kendi cezası × 2; okey atarak bitiş diğerlerine × 2; çift açmış oyuncu bitirirse diğerlerine × 2 (ikisi birden: × 4); elden bitiş diğer herkese sabit 202.
 - Oyun 9 el (değiştirilebilir); en düşük toplam kazanır.
 - Hata mesajları Türkçe ve oyuncuya gösterilebilir (Plan 3 bunları ekranda gösterecek).
 
 ### Bu planda verilen kararlar (spec'te yok, kullanıcıya bildirildi)
 - 12-13-1 serisinde 1, **1 puan** sayılır. 13-1-2 geçersiz.
-- Okey (joker) atmak işlek sayılmaz.
+- Okey (joker) atmak işlek sayılmaz; ayrı bir +101 cezasıdır (kullanıcı kararı). Son taşla bitişte yazılmaz.
 - Açmış oyuncu da yandan taş alabilir, ama o taşı aynı turda yere indirmek (per ya da işleme) zorundadır.
 - Oyuncu kendi perindeki okeyi alırsa ceza yazılmaz.
 - Elden bitişte de 101 açış şartı aranır.
@@ -381,7 +381,7 @@ def test_berabere():
 - Consumes: Task 1-5
 - Produces (`el.py`):
   - `class HamleHatasi(Exception)` (mesaj Türkçe)
-  - `@dataclass class CezaKaydi: oyuncu: int; miktar: int; sebep: str` (sebep: `"islek"`, `"okey_alindi"`, `"yandan_acis"`)
+  - `@dataclass class CezaKaydi: oyuncu: int; miktar: int; sebep: str` (sebep: `"islek"`, `"okey_atma"`, `"okey_alindi"`, `"yandan_acis"`)
   - `class El` alanları: `eller: list[list[Tas]]`, `orta: list[Tas]` (çekilen = `orta.pop()`), `atilanlar: list[list[Tas]]` (oyuncu başına, üstteki = son), `gosterge: Tas`, `okey: Okey`, `dagitan: int`, `yer_perler: list[Per]`, `yer_ciftler: list[tuple[int, list[Tas]]]` (sahip, iki taş), `acti: list[bool]`, `cift_acti: list[bool]`, `sira: int`, `asama: str` (`"cek"` | `"at"`), `yandan_alinan: Tas | None`, `cezalar: list[CezaKaydi]`, `bitti: bool`, `bitiren: int | None`, `okey_atarak: bool`, `elden: bool`
   - `El.dagit(rng: random.Random, dagitan: int) -> El`: deste karıştır, gösterge: sahte olmayan ilk taş (sahteler desteye geri), dağıtan 22 diğerleri 21, sıra dağıtanda, aşama `"at"`
   - `El.kur(eller, orta, gosterge, dagitan, sira=None, asama="at") -> El`: testler için hazır durum
@@ -390,7 +390,7 @@ def test_berabere():
   - `toplam_tas_sayisi() -> int` (eller + orta + atılanlar + yer perler + yer çiftler + gösterge; her zaman 106 olmalı)
 
 Hata mesajları: `"Sıra sende değil"`, `"Önce taş çekmelisin"`, `"Zaten taş çektin"`, `"Bu taş elinde yok"`, `"El bitti"`.
-`at` sonrası: işlek ise `CezaKaydi(o, 101, "islek")`; sıra ilerler, aşama `"cek"`; orta boşsa el berabere biter (`bitti=True, bitiren=None`).
+`at` sonrası: atılan taş joker ise `CezaKaydi(o, 101, "okey_atma")`, işlek ise `CezaKaydi(o, 101, "islek")`; sıra ilerler, aşama `"cek"`; orta boşsa el berabere biter (`bitti=True, bitiren=None`).
 
 - [ ] **Step 1: Failing testler**
 
@@ -426,9 +426,14 @@ def test_islek_atana_101_ceza():
     # El.kur: yerde "k5 k6 k7" per (sahip 2, acti[2]=True), oyuncu 0 "at" aşamasında elinde k8 var
     # el.at(0, k8.kimlik) -> el.cezalar == [CezaKaydi(0, 101, "islek")]
     ...
+
+def test_okey_atana_101_ceza():
+    # El.kur: oyuncu 0 "at" aşamasında, elinde joker ve başka taşlar var
+    # el.at(0, joker.kimlik) -> el.cezalar == [CezaKaydi(0, 101, "okey_atma")]
+    ...
 ```
 
-(`...` olan iki test: uygulayıcı `El.kur` ile yorumda tarif edilen durumu kurup yorumda yazan beklentiyi assert eder.)
+(`...` olan üç test: uygulayıcı `El.kur` ile yorumda tarif edilen durumu kurup yorumda yazan beklentiyi assert eder.)
 
 - [ ] **Step 2: Düştüğünü gör** · **Step 3: `el.py` temel kısmı** · **Step 4: Geçti** · **Step 5: Commit** — `"Kural motoru: El dağıtma, çekme, atma"`
 
@@ -489,7 +494,7 @@ Her testin sonunda `el.toplam_tas_sayisi() == 106` assert edilir. Hata testlerin
 
 **Interfaces:**
 - Produces:
-  - `at` son taşla çağrılırsa: `bitti=True`, `bitiren=o`, `okey_atarak = okey.joker_mi(tas)`, `elden = o bu tura açmamış başladı` (El her turun başında `tur_basi_acikti` tutar). Bitiren son taşla işlek cezası yemez.
+  - `at` son taşla çağrılırsa: `bitti=True`, `bitiren=o`, `okey_atarak = okey.joker_mi(tas)`, `elden = o bu tura açmamış başladı` (El her turun başında `tur_basi_acikti` tutar). Bitiren son taşla işlek veya okey atma cezası yemez.
   - `El.sonuc() -> list[int]`: el bitmemişse `HamleHatasi("El bitmedi")`; `el_sonu_puanla(...)` + oyuncu bazında `cezalar` toplamı. Berabere: sadece cezalar.
 
 - [ ] **Step 1: Failing testler**
