@@ -5,7 +5,9 @@ import secrets
 from dataclasses import dataclass
 
 from okey.kurallar.oyun import Oyun
-from okey.masa.ayarlar import (HAMLE_SURESI, ISIM_EN_AZ, ISIM_EN_COK, SOHBET_GORUNUM_SAYISI,
+from okey.bot.bot import bot_oyna
+from okey.masa.ayarlar import (BOS_MASA_SURESI, BOT_GECIKME, DUSME_BEKLEME, EL_SONU_BEKLEME,
+                               HAMLE_SURESI, ISIM_EN_AZ, ISIM_EN_COK, SOHBET_GORUNUM_SAYISI,
                                TEPKI_SURESI, VARSAYILAN_EL_SAYISI)
 from okey.masa.gorunum import el_gorunumu
 from okey.masa.mesajlar import Ayar, Baslat, BotKaldir, BotKoy, Hamle, SonrakiEl, Sohbet, Tepki
@@ -146,6 +148,10 @@ class Masa:
             el.okey_al(koltuk, mesaj.kimlik, mesaj.per_no)
         elif mesaj.islem == "at":
             el.at(koltuk, mesaj.kimlik)
+        self._tur_sonrasi(el, eski_sira, simdi)
+
+    def _tur_sonrasi(self, el, eski_sira: int, simdi: float) -> None:
+        # Hamleden sonra: sira degistiyse sayac sifirlanir, el bittiyse sonuc islenir.
         if el.sira != eski_sira:
             self.tur_baslangic = simdi
         self._el_kontrol(simdi)
@@ -189,3 +195,61 @@ class Masa:
             "tepkiler": [t for t in self.tepkiler if simdi - t["zaman"] < TEPKI_SURESI],
             "surum": self.surum,
         }
+
+    def baglandi(self, token: str, simdi: float) -> None:
+        # Oyuncu (tekrar) baglandi: koltugunu geri alir, bot devri biter.
+        koltuk = self._koltuk_nesnesi(token)
+        koltuk.bagli = True
+        koltuk.kopma_zamani = None
+        koltuk.bot_devrede = False
+        self.surum += 1
+        self.son_etkinlik = simdi
+
+    def koptu(self, token: str, simdi: float) -> None:
+        koltuk = self._koltuk_nesnesi(token)
+        koltuk.bagli = False
+        koltuk.kopma_zamani = simdi
+        self.surum += 1
+        self.son_etkinlik = simdi
+
+    def _koltuk_nesnesi(self, token: str) -> Koltuk:
+        sira = self.koltuk_bul(token)
+        if sira is None:
+            raise MasaHatasi("Bu masada değilsin")
+        return self.koltuklar[sira]
+
+    def zaman_kontrol(self, simdi: float) -> bool:
+        # Saat isleyisi: dusenleri bota devreder, sure dolan turu bota oynatir,
+        # el sonu beklemesi bitince yeni ele gecer. Degisiklik olduysa True doner.
+        # Bir cagrida en fazla bir tur oynanir (adim 1 ve 3 ayni cagrida olabilir).
+        degisti = False
+        # 1) Uzun suredir kopuk insanlarin koltugu bota devredilir.
+        for koltuk in self.koltuklar:
+            if (koltuk is not None and not koltuk.bot and not koltuk.bagli
+                    and not koltuk.bot_devrede and koltuk.kopma_zamani is not None
+                    and simdi - koltuk.kopma_zamani >= DUSME_BEKLEME):
+                koltuk.bot_devrede = True
+                degisti = True
+        # 2) Sirasi gelen botsa kisa gecikmeyle, bagli insansa hamle suresi dolunca bot oynar.
+        if self.asama == "oyun":
+            el = self.oyun.simdiki_el
+            sira = el.sira
+            koltuk = self.koltuklar[sira]
+            gecen = simdi - self.tur_baslangic
+            bot_mu = koltuk.bot or koltuk.bot_devrede
+            if (bot_mu and gecen >= BOT_GECIKME) or (not bot_mu and gecen >= HAMLE_SURESI):
+                bot_oyna(el, sira)
+                self._tur_sonrasi(el, sira, simdi)
+                degisti = True
+        # 3) El sonu beklemesi bitti: yeni el.
+        if self.asama == "el_sonu" and simdi - self.el_sonu_zamani >= EL_SONU_BEKLEME:
+            self._yeni_el(simdi)
+            degisti = True
+        if degisti:
+            self.surum += 1
+        return degisti
+
+    def bos_mu(self, simdi: float) -> bool:
+        # Bagli insan yoksa ve uzun suredir etkinlik yoksa masa silinebilir.
+        bagli_insan = any(k is not None and not k.bot and k.bagli for k in self.koltuklar)
+        return not bagli_insan and simdi - self.son_etkinlik >= BOS_MASA_SURESI
