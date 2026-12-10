@@ -37,6 +37,12 @@ def test_tur_korunur():
     g = per("k9 m9 s8")
     assert isle_dene(g, taslar("si9")[0], "son", OK).tur == "grup"
     assert isle_dene(g, taslar("k10")[0], "son", OK) is None
+    # k9 s8 s8 bir seridir (iki joker); m9 eklenince taslar grup olurdu ama
+    # per seri oldugu icin reddedilmeli.
+    s = per("k9 s8 s8")
+    assert s.tur == "seri"
+    assert isle_dene(s, taslar("m9")[0], "son", OK) is None
+    assert okey_alma_dene(s, taslar("m9")[0], OK) is None
 
 
 def test_jokerle_isleme():
