@@ -1,3 +1,5 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# Starlette 1.x httpx yerine httpx2 istiyor; sürümler sabit olduğu için bu uyarı gizlenir.
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`:UserWarning"]

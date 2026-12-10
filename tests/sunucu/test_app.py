@@ -1,0 +1,202 @@
+# Sunucu testleri: HTTP ile masa açma/katılma ve WebSocket üzerinden oyun akışı.
+# Sahte saat kullanılır; tık döngüsü testte beklenmez, app.state.tik doğrudan çağrılır.
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from okey.masa.ayarlar import BOT_GECIKME
+from okey.sunucu.app import uygulama_olustur
+
+
+class SahteSaat:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+@pytest.fixture
+def saat():
+    return SahteSaat()
+
+
+@pytest.fixture
+def app(saat):
+    # Tık aralığı çok uzun: arka plandaki döngü testlere karışmasın.
+    return uygulama_olustur(saat=saat, tik_araligi=1000.0)
+
+
+@pytest.fixture
+def client(app):
+    with TestClient(app) as c:
+        yield c
+
+
+def masa_ac(client, isim="Ali"):
+    cevap = client.post("/api/masa", json={"isim": isim})
+    assert cevap.status_code == 200
+    return cevap.json()
+
+
+def katil(client, kod, isim):
+    cevap = client.post(f"/api/masa/{kod}/katil", json={"isim": isim})
+    assert cevap.status_code == 200
+    return cevap.json()
+
+
+def ws_adresi(kod, token):
+    return f"/ws/{kod}?token={token}"
+
+
+def durum_bekle(ws):
+    mesaj = ws.receive_json()
+    assert mesaj["tip"] == "durum", mesaj
+    return mesaj["durum"]
+
+
+def test_masa_ac_ve_katil(client):
+    acan = masa_ac(client)
+    assert len(acan["kod"]) == 4 and acan["token"]
+    katilan = katil(client, acan["kod"], "Veli")
+    assert katilan["kod"] == acan["kod"]
+    assert katilan["token"] != acan["token"]
+    cevap = client.post("/api/masa/ZZZZ/katil", json={"isim": "Can"})
+    assert cevap.status_code == 404
+    assert cevap.json() == {"hata": "Masa bulunamadı"}
+
+
+def test_hatali_isim_400(client):
+    cevap = client.post("/api/masa", json={"isim": "   "})
+    assert cevap.status_code == 400
+    assert "hata" in cevap.json()
+
+
+def test_sayfa_sunulur(client):
+    assert client.get("/").status_code == 200
+    assert "text/html" in client.get("/m/ABCD").headers["content-type"]
+
+
+def test_ws_gecersiz_token_kapatilir(client):
+    acan = masa_ac(client)
+    with pytest.raises(WebSocketDisconnect) as hata:
+        with client.websocket_connect(ws_adresi(acan["kod"], "yanlis")) as ws:
+            ws.receive_json()
+    assert hata.value.code == 4404
+    with pytest.raises(WebSocketDisconnect) as hata:
+        with client.websocket_connect(ws_adresi("ZZZZ", acan["token"])) as ws:
+            ws.receive_json()
+    assert hata.value.code == 4404
+
+
+def test_ws_baglaninca_durum_gelir(client):
+    acan = masa_ac(client)
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws:
+        durum = durum_bekle(ws)
+        assert durum["ben"] == 0
+        assert durum["koltuklar"][0]["bagli"] is True
+
+
+def test_bozuk_mesaj_baglantiyi_koparmaz(client):
+    acan = masa_ac(client)
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws:
+        durum_bekle(ws)
+        ws.send_text("{bozuk")
+        assert ws.receive_json() == {"tip": "hata", "mesaj": "Mesaj okunamadı"}
+        ws.send_json({"tip": "bot_koy", "koltuk": 1})
+        durum = durum_bekle(ws)
+        assert durum["koltuklar"][1]["bot"] is True
+
+
+def test_kural_hatasi_sadece_gonderene(client):
+    acan = masa_ac(client)
+    katilan = katil(client, acan["kod"], "Veli")
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws0:
+        durum_bekle(ws0)
+        with client.websocket_connect(ws_adresi(acan["kod"], katilan["token"])) as ws1:
+            durum_bekle(ws1)
+            durum_bekle(ws0)            # Veli bağlandı yayını
+            ws1.send_json({"tip": "baslat"})
+            assert ws1.receive_json() == {"tip": "hata",
+                                          "mesaj": "Bunu sadece masayı açan yapabilir"}
+            # Hata sadece gönderene gider; ws0'a giden bir sonraki mesaj kendi işleminin durumu.
+            ws0.send_json({"tip": "sohbet", "metin": "selam"})
+            assert durum_bekle(ws0)["sohbet"][-1]["metin"] == "selam"
+
+
+def test_tam_akis_iki_insan_iki_bot(client):
+    acan = masa_ac(client)
+    katilan = katil(client, acan["kod"], "Veli")
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws0:
+        durum_bekle(ws0)
+        with client.websocket_connect(ws_adresi(acan["kod"], katilan["token"])) as ws1:
+            durum_bekle(ws1)
+            durum_bekle(ws0)
+            for koltuk in (2, 3):
+                ws0.send_json({"tip": "bot_koy", "koltuk": koltuk})
+                durum_bekle(ws0)
+                durum_bekle(ws1)
+            ws0.send_json({"tip": "baslat"})
+            d0 = durum_bekle(ws0)
+            d1 = durum_bekle(ws1)
+            assert d0["asama"] == "oyun" and d1["asama"] == "oyun"
+            # Herkes sadece kendi elini görür; diğerlerinin sadece taş sayısı gelir.
+            kimlik0 = {t["k"] for t in d0["el"]["elim"]}
+            kimlik1 = {t["k"] for t in d1["el"]["elim"]}
+            assert kimlik0 and kimlik1 and not kimlik0 & kimlik1
+            assert d0["el"]["tas_sayilari"][1] == len(d1["el"]["elim"])
+            # Dağıtan (koltuk 0) bir taş atar; diğer istemci yeni durumu alır.
+            assert d0["el"]["sira"] == 0
+            atilan = d0["el"]["elim"][0]["k"]
+            ws0.send_json({"tip": "hamle", "islem": "at", "kimlik": atilan})
+            durum_bekle(ws0)
+            yeni = durum_bekle(ws1)
+            assert yeni["el"]["sira"] == 1
+            assert yeni["el"]["atilanlar"][0]["ust"]["k"] == atilan
+
+
+def test_tik_bot_oynatir_ve_yayinlar(client, app, saat):
+    acan = masa_ac(client)
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws:
+        durum_bekle(ws)
+        for koltuk in (1, 2, 3):
+            ws.send_json({"tip": "bot_koy", "koltuk": koltuk})
+            durum_bekle(ws)
+        ws.send_json({"tip": "baslat"})
+        d = durum_bekle(ws)
+        ws.send_json({"tip": "hamle", "islem": "at", "kimlik": d["el"]["elim"][0]["k"]})
+        onceki = durum_bekle(ws)
+        assert onceki["el"]["sira"] == 1          # sıra botta
+        saat.t += BOT_GECIKME + 0.1
+        client.portal.call(app.state.tik)
+        yeni = durum_bekle(ws)
+        assert yeni["surum"] > onceki["surum"]
+        assert yeni["el"]["sira"] == 2            # bot oynadı
+
+
+def test_ayni_token_ikinci_baglanti_eskisini_kapatir(client):
+    acan = masa_ac(client)
+    adres = ws_adresi(acan["kod"], acan["token"])
+    eski = client.websocket_connect(adres)
+    eski.__enter__()
+    durum_bekle(eski)
+    with client.websocket_connect(adres) as yeni:
+        assert durum_bekle(yeni)["koltuklar"][0]["bagli"] is True
+        with pytest.raises(WebSocketDisconnect) as hata:
+            eski.receive_json()
+        assert hata.value.code == 4000
+        eski.__exit__(None, None, None)   # eski bağlantının işleyicisi tamamen biter
+        # Eski bağlantının kapanması oyuncuyu "kopuk" yapmamalı.
+        yeni.send_json({"tip": "sohbet", "metin": "buradayim"})
+        assert durum_bekle(yeni)["koltuklar"][0]["bagli"] is True
+
+
+def test_kopunca_digerlerine_yayin(client):
+    acan = masa_ac(client)
+    katilan = katil(client, acan["kod"], "Veli")
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws0:
+        durum_bekle(ws0)
+        with client.websocket_connect(ws_adresi(acan["kod"], katilan["token"])) as ws1:
+            durum_bekle(ws1)
+            assert durum_bekle(ws0)["koltuklar"][1]["bagli"] is True
+        assert durum_bekle(ws0)["koltuklar"][1]["bagli"] is False
