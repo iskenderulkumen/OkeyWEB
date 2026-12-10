@@ -67,3 +67,18 @@ def test_hamle_zorunlu_alanlar():
     assert m.per_no == 0 and m.konum == "bas"
     assert mesaj_coz('{"tip":"hamle","islem":"cift_ac","ciftler":[[1,2]]}').ciftler == [[1, 2]]
     assert mesaj_coz('{"tip":"hamle","islem":"ortadan_cek"}').kimlik is None
+
+
+def test_derin_ic_ice_girdi():
+    # Cok derin ic ice JSON, RecursionError yerine MesajHatasi vermeli.
+    derin = "[" * 100000 + "]" * 100000
+    with pytest.raises(MesajHatasi):
+        mesaj_coz(derin)
+    ic = "[" * 5000 + "]" * 5000
+    with pytest.raises(MesajHatasi):
+        mesaj_coz('{"tip":"hamle","islem":"ac","perler":[' + ic + ']}')
+
+
+def test_metin_olmayan_girdi():
+    with pytest.raises(MesajHatasi, match="Mesaj okunamadı"):
+        mesaj_coz(None)

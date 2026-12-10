@@ -96,11 +96,11 @@ def mesaj_coz(ham: str) -> Mesaj:
     """Ham JSON metnini dogrulanmis bir mesaj nesnesine cevirir."""
     try:
         veri = json.loads(ham)
-    except ValueError:
+    except (ValueError, TypeError, RecursionError):
         raise MesajHatasi("Mesaj okunamadı")
     try:
         mesaj = _MESAJ_DOGRULAYICI.validate_python(veri)
-    except ValidationError:
+    except (ValidationError, RecursionError):
         raise MesajHatasi("Geçersiz mesaj")
 
     # Sohbet ve tepki icin ozel mesajlar (sema dogrulandiktan sonra).
