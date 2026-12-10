@@ -59,3 +59,14 @@ def okey_belirle(gosterge: Tas) -> Okey:
     if gosterge.sahte:
         raise ValueError("Gösterge sahte okey olamaz.")
     return Okey(gosterge.renk, gosterge.sayi % 13 + 1)
+
+
+# Oyuncuya gösterilecek renk adları (ekranda Türkçe harflerle).
+RENK_ADLARI = {"kirmizi": "Kırmızı", "sari": "Sarı", "mavi": "Mavi", "siyah": "Siyah"}
+
+
+def tas_yazisi(tas: Tas) -> str:
+    # Taşı okunur metne çevirir: "Kırmızı 1", "Siyah 13" ya da "Sahte okey".
+    if tas.sahte:
+        return "Sahte okey"
+    return f"{RENK_ADLARI[tas.renk]} {tas.sayi}"

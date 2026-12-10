@@ -21,6 +21,11 @@ def test_gecersiz_per_reddedilir():
     assert not acis_dogrula([taslar("k1 k2 m3")], OK).gecerli
 
 
+def test_gecersiz_per_mesaji_okunur():
+    s = acis_dogrula([taslar("k1 k2 m3")], OK)
+    assert s.hata == "Geçersiz per: Kırmızı 1, Kırmızı 2, Mavi 3"
+
+
 def test_cift_acis():
     ciftler = [taslar(x) for x in ("k1 k1", "m4 m4", "si7 si7", "k9 s8", "SO SO")]
     s = cift_acis_dogrula(ciftler, OK)

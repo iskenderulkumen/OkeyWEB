@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from okey.kurallar.cift import cift_gecerli
 from okey.kurallar.per import Per, per_cozumle, per_toplami
-from okey.kurallar.tas import Okey, Tas
+from okey.kurallar.tas import Okey, Tas, tas_yazisi
 
 
 @dataclass
@@ -21,7 +21,8 @@ def acis_dogrula(gruplar: list[list[Tas]], okey: Okey, en_az: int = 101) -> Acis
         per = per_cozumle(grup, okey)
         if per is None:
             # Bir tane bile geçersiz per varsa açış baştan reddedilir.
-            return AcisSonucu(False, 0, f"Geçersiz per: {grup}", [])
+            yazi = ", ".join(tas_yazisi(t) for t in grup)
+            return AcisSonucu(False, 0, f"Geçersiz per: {yazi}", [])
         perler.append(per)
     # Perlerin sayı toplamı (seri: sayıların toplamı, grup: sayı x taş adedi).
     toplam = sum(per_toplami(p) for p in perler)

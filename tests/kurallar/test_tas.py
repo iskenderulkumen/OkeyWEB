@@ -27,3 +27,10 @@ def test_sahte_gosterge_olamaz():
     import pytest
     with pytest.raises(ValueError):
         okey_belirle(taslar("SO")[0])
+
+
+def test_tas_yazisi_okunur():
+    from okey.kurallar.tas import tas_yazisi
+    assert tas_yazisi(Tas(1, "kirmizi", 1)) == "Kırmızı 1"
+    assert tas_yazisi(Tas(2, "siyah", 13)) == "Siyah 13"
+    assert tas_yazisi(Tas(3, None, 0, sahte=True)) == "Sahte okey"
