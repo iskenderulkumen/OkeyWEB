@@ -1,0 +1,175 @@
+// Sayfanın giriş noktası: ana sayfayı kurar, masaya bağlanır ve gelen her durumu doğru ekrana dağıtır.
+// Masanın aşaması "lobi" ise bekleme odası, "oyun / el_sonu / bitti" ise oyun ekranı gösterilir.
+// Bağlantı şeridi, kısa bildirimler ve "başka sekmede açıldı" uyarısı da buradan yönetilir.
+
+import { Baglanti, masa_ac, masaya_katil } from "./baglanti.js";
+import * as depo from "./depo.js";
+import { ana_ekrani_kur } from "./ekran_ana.js";
+
+const $ = (id) => document.getElementById(id);
+
+// Tarayıcı deposu; erişilemezse (ör. gizli mod kısıtı) sadece bellekte tutan yedek kullanılır.
+function yerel_depo_bul() {
+  try {
+    const d = window.localStorage;
+    d.getItem("okey_isim");
+    return d;
+  } catch {
+    const veri = new Map();
+    return {
+      get length() { return veri.size; },
+      key: (i) => [...veri.keys()][i] ?? null,
+      getItem: (a) => (veri.has(a) ? veri.get(a) : null),
+      setItem: (a, d) => veri.set(a, String(d)),
+      removeItem: (a) => veri.delete(a),
+    };
+  }
+}
+
+const yerel = yerel_depo_bul();
+const baglanti = new Baglanti();
+let masa = null;            // bağlı olunan masa: { kod, token }
+let son_durum = null;       // sunucudan gelen en son durum
+
+// --- Ekranlar arası geçiş ---
+
+// Aşamaya göre hangi bölüm gösterilecek.
+function asama_ekrani(asama) {
+  return asama === "lobi" ? "lobi" : "oyun";
+}
+
+// Bir bölümü gösterir, diğerlerini gizler. Geçişin kendisi CSS'te (.ekran / .ekran.etkin).
+// Gizli bölümler "inert" olur: içlerine dokunulamaz, klavyeyle de gidilemez.
+function ekran_goster(ad) {
+  for (const bolum of document.querySelectorAll(".ekran")) {
+    const etkin = bolum.id === ad;
+    bolum.classList.toggle("etkin", etkin);
+    bolum.inert = !etkin;
+  }
+}
+
+// Bölümleri dolduran çiziciler. Şimdilik yer tutucu; bekleme odası ve oyun ekranı sonraki adımlarda gelir.
+const CIZICILER = {
+  lobi(d) {
+    $("lobi-kod").textContent = d.kod;
+    $("lobi-asama").textContent = d.asama;
+  },
+  oyun(d) {
+    $("oyun-kod").textContent = d.kod;
+    $("oyun-asama").textContent = d.asama;
+  },
+};
+
+// --- Bağlantı şeridi, bildirim, uyarı ---
+
+function serit_goster(gorunur) {
+  $("serit").classList.toggle("gorunur", gorunur);
+}
+
+let bildirim_zamanlayici = null;
+function bildirim_goster(metin) {
+  const kutu = $("bildirim");
+  kutu.textContent = metin;
+  kutu.classList.add("gorunur");
+  clearTimeout(bildirim_zamanlayici);
+  bildirim_zamanlayici = setTimeout(() => kutu.classList.remove("gorunur"), 3000);
+}
+
+// Ekranın üstünde metin + tek düğmeli uyarı kutusu açar.
+function uyari_goster(metin, dugme_yazisi, tiklaninca) {
+  $("uyari-metin").textContent = metin;
+  const dugme = $("uyari-dugme");
+  dugme.textContent = dugme_yazisi;
+  dugme.onclick = () => {
+    uyari_kapat();
+    tiklaninca();
+  };
+  $("uyari").classList.add("gorunur");
+  dugme.focus();
+}
+
+function uyari_kapat() {
+  $("uyari").classList.remove("gorunur");
+}
+
+// --- Masaya bağlanma ---
+
+function masaya_baglan(kod, token) {
+  masa = { kod, token };
+  history.replaceState(null, "", "/m/" + kod);
+  baglanti.baglan(kod, token, {
+    durum: durum_geldi,
+    hata: bildirim_goster,
+    kapandi: kalici_kapanis,
+    durum_degisti: (hal) => serit_goster(hal === "koptu"),
+  });
+}
+
+function durum_geldi(durum) {
+  son_durum = durum;
+  serit_goster(false);
+  const ad = asama_ekrani(durum.asama);
+  CIZICILER[ad](durum);
+  ekran_goster(ad);
+}
+
+// Sunucu bağlantıyı bilerek kapattı: yeniden denenmez, nedeni söylenir.
+function kalici_kapanis(kapanis_kodu) {
+  serit_goster(false);
+  if (kapanis_kodu === 4000) {
+    // Aynı oyuncu başka sekmede açtı. "Burada devam et" bu sekmeyi yeniden geçerli yapar
+    // (bu kez öbür sekme 4000 alır).
+    uyari_goster("Bu masa başka bir sekmede açıldı", "Burada devam et",
+      () => masaya_baglan(masa.kod, masa.token));
+    return;
+  }
+  // 4404 (masa ya da anahtar geçersiz) ve 4001 (çıkarıldın): anahtar artık işe yaramaz.
+  depo.anahtar_sil(yerel, masa.kod);
+  const mesaj = kapanis_kodu === 4001 ? "Masadan çıkarıldın" : "Masa bulunamadı, yeni masa açabilirsin";
+  ana_sayfaya_don(mesaj, masa.kod);
+}
+
+function ana_sayfaya_don(mesaj, kod) {
+  masa = null;
+  son_durum = null;
+  history.replaceState(null, "", "/");
+  ana.mod_ayarla("normal", { kod });
+  ana.mesaj_goster(mesaj, true);
+  ekran_goster("ana");
+}
+
+// Masa açma / katılma başarılı olunca: ismi ve anahtarı hatırla, bağlan.
+function giris_tamam(isim, cevap) {
+  depo.isim_kaydet(yerel, isim);
+  depo.anahtar_kaydet(yerel, cevap.kod, cevap.token);
+  ana.mod_ayarla("baglaniyor");
+  masaya_baglan(cevap.kod, cevap.token);
+}
+
+const ana = ana_ekrani_kur({
+  masa_ac: async (isim) => giris_tamam(isim, await masa_ac(isim)),
+  katil: async (kod, isim) => giris_tamam(isim, await masaya_katil(kod, isim)),
+  yeni_masa: () => history.replaceState(null, "", "/"),
+}, { isim: depo.isim_al(yerel) });
+
+// --- Açılış: adres /m/KOD mu? ---
+
+function baslangic() {
+  const eslesme = location.pathname.match(/^\/m\/([^/]+)\/?$/);
+  if (!eslesme) {
+    ana.mod_ayarla("normal");
+    return;
+  }
+  const kod = decodeURIComponent(eslesme[1]).trim().toUpperCase();
+  const token = depo.anahtar_al(yerel, kod);
+  if (token) {
+    // Bu tarayıcıda bu masanın anahtarı var: isim sormadan doğrudan bağlan.
+    ana.mod_ayarla("baglaniyor", { kod });
+    masaya_baglan(kod, token);
+  } else {
+    // Davet linkiyle gelindi: isim yazıp "Katıl".
+    ana.mod_ayarla("davet", { kod });
+  }
+}
+
+baslangic();

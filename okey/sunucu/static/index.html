@@ -1,15 +1,113 @@
 <!DOCTYPE html>
-<!-- OkeyWEB ana ekranı (geçici yer tutucu). Asıl ekran sonraki adımda bu dosyaya yazılacak;
-     şimdilik oyunu denemek için /deneme sayfasına yönlendirir. -->
+<!-- OkeyWEB tek sayfa: ana sayfa, bekleme odası ve oyun aynı sayfada üç bölüm olarak durur;
+     js/ana.js masanın aşamasına göre birini gösterir. Bütün adresler "/static/..." ile başlar
+     ki sayfa /m/KOD adresinden açıldığında da dosyalar bulunsun. -->
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c1d">
 <title>OkeyWEB</title>
 <link rel="stylesheet" href="/static/css/tema.css">
+<link rel="stylesheet" href="/static/css/ekranlar.css">
+<script type="module" src="/static/js/ana.js"></script>
 </head>
 <body>
-<h1>OkeyWEB</h1>
-<p>Yeni ekran hazırlanıyor. Şimdilik <a href="/deneme">deneme sayfasından</a> oynayabilirsin.</p>
+<div class="gece-zemin" aria-hidden="true"></div>
+
+<main id="uygulama">
+
+  <!-- 1) Ana sayfa: isim + "Masa aç" ya da kod + "Katıl" -->
+  <section id="ana" class="ekran etkin" aria-label="Ana sayfa">
+    <div class="ana-icerik">
+
+      <div class="ana-vitrin">
+        <div class="ana-taslar" id="ana-taslar" aria-hidden="true"></div>
+        <h1 class="logo"><span class="logo-okey">Okey</span><span class="logo-web">WEB</span></h1>
+        <p class="ana-slogan">Arkadaşlarınla 101 Okey</p>
+      </div>
+
+      <div class="ana-kart panel" id="ana-kart">
+
+        <!-- Davetle (/m/KOD) gelindiyse kartın başında masa kodu görünür -->
+        <div class="ana-davet">
+          <span class="etiket">Masaya katıl</span>
+          <span class="kod-cipi" id="ana-davet-kod"></span>
+        </div>
+
+        <form class="ana-form" id="ana-form" novalidate>
+          <label class="etiket" for="ana-isim">İsmin</label>
+          <input class="kutu" id="ana-isim" name="isim" maxlength="16" autocomplete="nickname"
+                 placeholder="İsmini yaz" spellcheck="false">
+
+          <button class="dugme ana ana-ac" id="ana-ac" type="submit">Masa aç</button>
+          <button class="dugme ana ana-davet-katil" id="ana-davet-katil" type="button">Katıl</button>
+
+          <div class="ana-ayrac"><span>ya da kodla katıl</span></div>
+
+          <div class="ana-kod-satiri">
+            <input class="kutu ana-kod" id="ana-kod" name="kod" maxlength="4" autocomplete="off"
+                   autocapitalize="characters" spellcheck="false" placeholder="KOD" aria-label="Masa kodu">
+            <button class="dugme ikinci" id="ana-katil" type="button">Katıl</button>
+          </div>
+
+          <button class="dugme hayalet ana-yeni" id="ana-yeni" type="button">Yeni masa aç</button>
+        </form>
+
+        <div class="ana-baglaniyor">
+          <span class="donen"></span><span>Masaya bağlanıyor...</span>
+        </div>
+
+        <p class="ana-mesaj" id="ana-mesaj" role="status" aria-live="polite"></p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- 2) Bekleme odası (Task 6 dolduracak) -->
+  <section id="lobi" class="ekran" aria-label="Bekleme odası" inert>
+    <div class="yer-tutucu panel">
+      <h2>Bekleme odası</h2>
+      <p>Masa <span class="kod-cipi" id="lobi-kod"></span></p>
+      <p class="yer-tutucu-alt">aşama: <span id="lobi-asama"></span></p>
+    </div>
+  </section>
+
+  <!-- 3) Oyun ekranı (Task 8 dolduracak) -->
+  <section id="oyun" class="ekran" aria-label="Oyun" inert>
+    <div class="yer-tutucu panel">
+      <h2>Oyun</h2>
+      <p>Masa <span class="kod-cipi" id="oyun-kod"></span></p>
+      <p class="yer-tutucu-alt">aşama: <span id="oyun-asama"></span></p>
+    </div>
+  </section>
+
+</main>
+
+<!-- Bağlantı koptuğunda üstte görünen şerit -->
+<div id="serit" class="serit" role="status" aria-live="polite">
+  <span class="donen"></span><span>Bağlantı koptu, yeniden bağlanıyor...</span>
+</div>
+
+<!-- Kısa bildirim (sunucudan gelen hata mesajları) -->
+<div id="bildirim" class="bildirim" role="alert"></div>
+
+<!-- Ekranın üstünde açılan uyarı kutusu (ör. masa başka sekmede açıldı) -->
+<div id="uyari" class="uyari" role="dialog" aria-modal="true" aria-labelledby="uyari-metin">
+  <div class="uyari-kart panel">
+    <p class="uyari-metin" id="uyari-metin"></p>
+    <button class="dugme ana" id="uyari-dugme" type="button"></button>
+  </div>
+</div>
+
+<!-- Telefon dik tutulursa: "Telefonu yan çevir" (dönen telefon çizimiyle) -->
+<div id="yan-cevir" class="yan-cevir" aria-live="polite">
+  <svg class="yan-cevir-telefon" viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="20" y="6" width="24" height="44" rx="5"/>
+    <line x1="29" y1="11" x2="35" y2="11"/>
+    <circle cx="32" cy="44" r="1.6"/>
+  </svg>
+  <p>Telefonu yan çevir</p>
+</div>
 </body>
 </html>
