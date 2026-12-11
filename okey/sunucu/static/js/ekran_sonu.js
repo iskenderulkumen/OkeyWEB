@@ -13,14 +13,11 @@ import {
 // ---------------------------------------------------------------------------
 
 // El sonu başlığı: "Ali bitirdi", "Ali elden bitirdi" ya da (deste bitti, kimse bitiremedi) "Berabere".
-// Görünümde "elden" diye ayrı bir alan yok; sunucu bitirenin açıklamasına "(elden)" yazar
-// (okey/masa/el_sonu.py: "Bitirdi (elden)"), elden bitiş oradan anlaşılır.
 export function el_sonu_basligi(durum) {
   const bitiren = durum.el?.bitiren;
   if (bitiren === null || bitiren === undefined) return "Berabere";
   const isim = durum.koltuklar?.[bitiren]?.isim ?? "";
-  const aciklama = durum.el_sonu?.[bitiren]?.aciklama ?? "";
-  return aciklama.includes("(elden)") ? `${isim} elden bitirdi` : `${isim} bitirdi`;
+  return durum.el?.elden ? `${isim} elden bitirdi` : `${isim} bitirdi`;
 }
 
 // Final sıralaması: az puan önde. Eşit puanlılar aynı sırayı alır, sonraki sıra atlanır (1, 1, 3, 4).
@@ -54,6 +51,11 @@ export function gecmis_yazisi(kayit) {
 // ---------------------------------------------------------------------------
 
 const $ = (id) => document.getElementById(id);
+
+// Yazı sadece değiştiyse yazılır: başlıklar aria-live, aynı metni her durumda yeniden okutmayalım.
+function yazi_yaz(oge, metin) {
+  if (oge.textContent !== metin) oge.textContent = metin;
+}
 
 const EL_SONU_BEKLEME = 15;   // sn; sunucudaki okey/masa/ayarlar.py EL_SONU_BEKLEME (halkanın dolu hali)
 const SAYAC_ARALIGI = 250;    // ms; "Yeni el N sn" geri sayımının yenilenme aralığı
@@ -296,7 +298,7 @@ export function sonu_ekrani_kur(yardim) {
     const bitiren = d.el?.bitiren;
     const berabere = bitiren === null || bitiren === undefined;
     bul(".sonu-el-no").textContent = `El ${d.el_no} / ${d.el_sayisi} bitti`;
-    bul(".sonu-baslik").textContent = el_sonu_basligi(d);
+    yazi_yaz(bul(".sonu-baslik"), el_sonu_basligi(d));
     bul(".sonu-baslik-simge").innerHTML = berabere ? SIMGE_ESIT : SIMGE_BAYRAK;   // sabit simge
     bul(".sonu-el").classList.toggle("berabere", berabere);
 
@@ -376,7 +378,7 @@ export function sonu_ekrani_kur(yardim) {
     const kazananlar = d.kazananlar ?? [];
     const isimler = kazananlar.map((k) => d.koltuklar[k]?.isim ?? "");
     bul(".sonu-kazanan-etiket").textContent = kazananlar.length > 1 ? "Kazananlar" : "Kazanan";
-    bul(".sonu-kazanan-isim").textContent = isimleri_birlestir(isimler);
+    yazi_yaz(bul(".sonu-kazanan-isim"), isimleri_birlestir(isimler));
     const kazanan_puani = kazananlar.length ? (d.puanlar?.toplam?.[kazananlar[0]] ?? 0) : 0;
     const puan_ogesi = bul(".sonu-kazanan-puan");
     bul(".sonu-son-el").textContent = `Son el: ${el_sonu_basligi(d)}`;
@@ -437,7 +439,7 @@ export function sonu_ekrani_kur(yardim) {
       duration: sure_ms - Math.random() * 60,
       delay: sira < PARCACIK_SAYISI / 2 ? Math.random() * 60 : 140 + Math.random() * 90,   // iki dalga
       easing: EGRI,
-      fill: "backwards",
+      fill: "none",          // beklerken görünmez (CSS'te opacity 0); kendi anı gelince belirir
     });
     parcaciklar.push(a);
     a.finished.then(() => p.remove(), () => p.remove());

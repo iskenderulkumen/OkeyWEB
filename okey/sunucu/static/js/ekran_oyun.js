@@ -613,7 +613,10 @@ export function oyun_ekrani_kur(yardim) {
 
   function ust_bari_ciz(d) {
     $("oyun-kod").textContent = d.kod;
-    $("oyun-el").textContent = `El ${d.el_no} / ${d.el_sayisi}`;
+    // Oyun bitince yönetici bir sonraki oyun için el sayısını değiştirebilir (d.el_sayisi değişir);
+    // üst bar biten oyunun el sayısını göstermeye devam etsin: son elin numarası = oynanan el sayısı.
+    const el_sayisi = d.asama === "bitti" ? d.el_no : d.el_sayisi;
+    $("oyun-el").textContent = `El ${d.el_no} / ${el_sayisi}`;
     $("oyun-puanim").textContent = String(d.puanlar?.toplam?.[d.ben] ?? 0);
   }
 
@@ -934,7 +937,10 @@ export function oyun_ekrani_kur(yardim) {
     dugmeleri_ciz(d, aktif);
     durumu_ciz(d);
     sayaci_kur(d);
-    hareketleri_oynat(onceki, d, eski_konumlar, eski_ogeler);
+    // El sonu / oyun sonu panelinin üstünden taş uçmasın: hareketler sadece oyun sürerken oynar,
+    // değilse süren her şey son haline atlatılır, sonra panel çizilir.
+    if (d.asama === "oyun") hareketleri_oynat(onceki, d, eski_konumlar, eski_ogeler);
+    else tumunu_iptal();
     sonu.ciz(d);
   }
 

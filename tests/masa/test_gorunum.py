@@ -73,3 +73,14 @@ def test_yandan_yasak_sadece_sira_sahibine():
 def test_gorunum_json_serilestirilebilir():
     el = El.dagit(random.Random(1), dagitan=0)
     json.dumps(el_gorunumu(el, 0))
+
+
+def test_elden_alani_bitirenin_yaninda():
+    # Ekran "elden bitirdi" yazabilsin diye el.elden gorunumde; bitiren'den hemen sonra gelir.
+    el = El.dagit(random.Random(3), dagitan=0)
+    g = el_gorunumu(el, 0)
+    assert g["elden"] is False
+    anahtarlar = list(g)
+    assert anahtarlar.index("elden") == anahtarlar.index("bitiren") + 1
+    el.elden = True
+    assert el_gorunumu(el, 2)["elden"] is True

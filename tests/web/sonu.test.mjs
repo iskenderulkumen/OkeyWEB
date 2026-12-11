@@ -8,45 +8,42 @@ import { el_sonu_basligi, sirala, gecmis_yazisi } from "../../okey/sunucu/static
 const insan = (isim) => ({ isim, bot: false, bagli: true, bot_devrede: false });
 const KOLTUKLAR = [insan("Ali"), insan("Veli"), { isim: "Bot 2", bot: true }, insan("Ayşe")];
 
-// bitiren: el.bitiren; aciklamalar: el_sonu[].aciklama (sunucudaki okey/masa/el_sonu.py metinleri)
-function durum(bitiren, aciklamalar = ["", "", "", ""]) {
+// bitiren: el.bitiren; elden: el.elden (sunucu görünümündeki alanlar)
+function durum(bitiren, elden = false) {
   return {
     asama: "el_sonu",
     koltuklar: KOLTUKLAR,
-    el: { bitiren, bitti: true },
-    el_sonu: aciklamalar.map((aciklama) => ({ puan: 0, aciklama })),
+    el: { bitiren, elden, bitti: true },
+    el_sonu: [0, 1, 2, 3].map(() => ({ puan: 0, aciklama: "" })),
   };
 }
 
 test("el_sonu_basligi: bitiren varsa '{isim} bitirdi'", () => {
-  const d = durum(1, ["Elinde kalan: 23", "Bitirdi", "Açamadı: 101", "Elinde kalan: 7"]);
-  assert.equal(el_sonu_basligi(d), "Veli bitirdi");
+  assert.equal(el_sonu_basligi(durum(1)), "Veli bitirdi");
 });
 
-test("el_sonu_basligi: elden bitişte '{isim} elden bitirdi'", () => {
-  const d = durum(3, ["Elden bitiş: 202", "Elden bitiş: 202", "Elden bitiş: 202", "Bitirdi (elden)"]);
-  assert.equal(el_sonu_basligi(d), "Ayşe elden bitirdi");
+test("el_sonu_basligi: el.elden true ise '{isim} elden bitirdi'", () => {
+  assert.equal(el_sonu_basligi(durum(3, true)), "Ayşe elden bitirdi");
 });
 
-test("el_sonu_basligi: elden ve okeyle bitişte de 'elden bitirdi'", () => {
-  const d = durum(0, ["Bitirdi (elden) (okeyle)", "Elden bitiş: 202", "Elden bitiş: 202", "Elden bitiş: 202"]);
-  assert.equal(el_sonu_basligi(d), "Ali elden bitirdi");
-});
-
-test("el_sonu_basligi: okeyle ya da çift bitirmek 'elden' sayılmaz", () => {
-  const d = durum(2, ["Elinde kalan: 10 x2 (okeyle bitti)", "Açamadı: 101 x2 (okeyle bitti)",
-    "Bitirdi (okeyle) (çift)", "Elinde kalan: 4 x2 (okeyle bitti)"]);
+test("el_sonu_basligi: okeyle ya da çift bitirmek (elden false) 'elden' sayılmaz", () => {
+  const d = durum(2, false);
+  d.el_sonu[2].aciklama = "Bitirdi (okeyle) (çift)";
   assert.equal(el_sonu_basligi(d), "Bot 2 bitirdi");
 });
 
-test("el_sonu_basligi: deste bitti, bitiren yoksa 'Berabere'", () => {
-  const d = durum(null, ["Berabere", "Berabere", "Berabere", "Berabere"]);
-  assert.equal(el_sonu_basligi(d), "Berabere");
+test("el_sonu_basligi: açıklamadaki yazıya bakılmaz, sadece el.elden alanına", () => {
+  const d = durum(0, false);
+  d.el_sonu[0].aciklama = "Bitirdi (elden)";
+  assert.equal(el_sonu_basligi(d), "Ali bitirdi");
 });
 
-test("el_sonu_basligi: el ya da el_sonu yoksa da çökmez", () => {
+test("el_sonu_basligi: deste bitti, bitiren yoksa 'Berabere'", () => {
+  assert.equal(el_sonu_basligi(durum(null)), "Berabere");
+});
+
+test("el_sonu_basligi: el yoksa da çökmez", () => {
   assert.equal(el_sonu_basligi({ koltuklar: KOLTUKLAR, el: null, el_sonu: null }), "Berabere");
-  assert.equal(el_sonu_basligi({ koltuklar: KOLTUKLAR, el: { bitiren: 0 }, el_sonu: null }), "Ali bitirdi");
 });
 
 test("sirala: az puan önde, sıra numarası 1'den başlar", () => {

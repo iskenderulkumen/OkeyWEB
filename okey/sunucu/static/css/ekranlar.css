@@ -1659,7 +1659,6 @@
   background: conic-gradient(var(--vurgu) calc(var(--oran) * 360deg), rgba(255, 255, 255, .12) 0);
   -webkit-mask: radial-gradient(circle, transparent 5.5px, #000 6px);
   mask: radial-gradient(circle, transparent 5.5px, #000 6px);
-  transition: background var(--sure-orta) linear;
 }
 .sonu-hemen { min-height: 38px; padding: 0 20px; font-size: 13.5px; }
 .sonu-hemen[hidden] { display: none; }
@@ -1847,9 +1846,8 @@
   .sonu-el { gap: 7px; }
   .sonu-baslik-simge { width: 32px; height: 32px; border-radius: 10px; }
   .sonu-baslik { font-size: 17px; }
-  .sonu-satir { padding-block: 3px; gap: 8px; }
+  .sonu-satir { padding-block: 3px; gap: 8px; grid-template-columns: 26px minmax(0, 1fr) 64px 56px; }
   .sonu-avatar { width: 26px; height: 26px; }
-  .sonu-satir { grid-template-columns: 26px minmax(0, 1fr) 64px 56px; }
   .sonu-puan { font-size: 15.5px; }
   .sonu-oyun { gap: 12px; }
   .sonu-sol, .sonu-sag { gap: 7px; }

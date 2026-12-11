@@ -45,4 +45,5 @@ def el_gorunumu(el: El, koltuk: int) -> dict:
         ],
         "bitti": el.bitti,
         "bitiren": el.bitiren,
+        "elden": el.elden,                       # bitiren tek seferde (elden) mi bitirdi
     }
