@@ -589,6 +589,70 @@
 /* Yandan alınan taş: kullanılana ya da geri bırakılana kadar kesikli amber çerçeve ("geçici") */
 .istaka .tas.gecici { outline: 2px dashed rgba(251, 191, 36, .9); outline-offset: 2px; }
 
+/* --- Etkileşim: seçme, sürükleme, çekme, işleme, hata --- */
+
+/* Istakadaki taş: parmakla sürüklenirken sayfa kaymasın (sadece taşlarda; başka yerde kaydırma serbest) */
+.istaka .tas { touch-action: none; cursor: grab; }
+/* Sürüklenen taşın ıstakadaki yeri soluk kalır; taşın kopyası (hayalet) parmağın altında gezer */
+.istaka .tas.suruklenen { opacity: .28; transform: none; }
+.surukle-hayalet {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  margin: 0;
+  pointer-events: none;
+  cursor: grabbing;
+  transform-origin: 0 0;
+  transition: none;
+  border-radius: 7px;
+  box-shadow: inset 0 -3px 0 var(--tas-kalinlik), 0 14px 26px rgba(0, 0, 0, .55);
+}
+.surukle-hayalet .tas-nokta { width: 5px; height: 5px; }
+/* Sürüklenen taşın altındaki yuva / atma alanı */
+.yuva.surukle-hedef { box-shadow: inset 0 0 0 2px rgba(52, 211, 153, .7); background: rgba(52, 211, 153, .12); }
+.atilan.surukle-hedef .atilan-yuva {
+  border-style: solid;
+  border-color: var(--vurgu);
+  background: rgba(52, 211, 153, .14);
+}
+
+/* Çekilebilir deste ve soldakinin taşı dokunulabilir görünür */
+.masa-orta .orta-kume:has(.deste.vurgulu), #atilan-sol.vurgulu { cursor: pointer; }
+
+/* Seçili taş işlenebilecek perler: vurgu renginde çerçeve; dokununca işlenir */
+.yer-per.isle-hedef {
+  cursor: pointer;
+  border-color: rgba(52, 211, 153, .8);
+  box-shadow: 0 0 12px rgba(52, 211, 153, .35);
+}
+
+/* "Başa / Sona" okları: seçilen perin üstünde küçük panel */
+.isle-oklar {
+  position: fixed;
+  z-index: 35;
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  background: rgba(20, 21, 51, .92);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .45);
+  animation: yukari-belir var(--sure-kisa) var(--egri);
+}
+.isle-oklar[hidden] { display: none; }
+.isle-oklar .dugme { min-height: 34px; padding: 0 10px; gap: 4px; font-size: 12.5px; }
+.isle-oklar svg { width: 16px; height: 16px; }
+
+/* Hata: ilgili taş ya da düğme kısa sallanır. "translate" kullanılır ki seçili taşın yukarı
+   kalkışı (transform) bozulmasın; ikisi üst üste biner. */
+.sallan-hata { animation: hata-sallan 320ms var(--egri); }
+@keyframes hata-sallan {
+  0%, 100% { translate: 0 0; }
+  25%      { translate: -5px 0; }
+  50%      { translate: 4px 0; }
+  75%      { translate: -2px 0; }
+}
+
 /* --- Alt satır: düğmeler ve durum yazısı --- */
 
 .masa-alt {

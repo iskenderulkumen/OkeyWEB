@@ -83,7 +83,7 @@ function islenir_mi(per, tas, konum, okey) {
 }
 
 // Taş perdeki bir jokerin yerine konabilir mi? (isleme.py: okey_alma_dene)
-function okey_alinir_mi(per, tas, okey) {
+export function okey_alinir_mi(per, tas, okey) {
   if (joker_mi(tas, okey)) return false;             // okeyin yerine okey konmaz
   for (let i = 0; i < per.taslar.length; i++) {
     if (!joker_mi(per.taslar[i], okey)) continue;

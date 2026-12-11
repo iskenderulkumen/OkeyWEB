@@ -102,8 +102,9 @@ function uyari_kapat() {
 }
 
 // "Emin misin?" kutusu: evet_yazisi düğmesine basılırsa evet_ise çalışır, "Vazgeç" kapatır.
-function onay_sor(metin, evet_yazisi, evet_ise) {
-  uyari_goster(metin, evet_yazisi, evet_ise, { vazgec_var: true, tehlike: true });
+// tehlike: false verilirse düğme kırmızı değil yeşil olur (ör. "Aç" önizlemesi).
+function onay_sor(metin, evet_yazisi, evet_ise, { tehlike = true } = {}) {
+  uyari_goster(metin, evet_yazisi, evet_ise, { vazgec_var: true, tehlike });
 }
 
 // Vazgeçilebilir kutuyu kapatma yolları: "Vazgeç", kutunun dışına dokunmak ve Esc.
@@ -125,10 +126,16 @@ function masaya_baglan(kod, token) {
   history.replaceState(null, "", "/m/" + kod);
   baglanti.baglan(kod, token, {
     durum: durum_geldi,
-    hata: bildirim_goster,
+    hata: hata_geldi,
     kapandi: kalici_kapanis,
     durum_degisti: (hal) => serit_goster(hal === "koptu"),
   });
+}
+
+// Sunucu bir isteği reddetti: üstte bildirim; oyun ekranındaysak ilgili taş/düğme de sallanır.
+function hata_geldi(mesaj) {
+  bildirim_goster(mesaj);
+  if (son_durum && asama_ekrani(son_durum.asama) === "oyun") oyun.hata_geldi();
 }
 
 function durum_geldi(durum) {
