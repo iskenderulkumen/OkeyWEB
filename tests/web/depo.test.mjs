@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   isim_al, isim_kaydet, anahtar_al, anahtar_kaydet, anahtar_sil,
-  istaka_anahtari, istaka_al, istaka_kaydet, eski_istakalari_temizle,
+  istaka_anahtari, istaka_al, istaka_kaydet, eski_istakalari_temizle, okunan_al, okunan_kaydet,
 } from "../../okey/sunucu/static/js/depo.js";
 
 // localStorage ile aynı yöntemlere sahip küçük bir sahte depo.
@@ -63,4 +63,13 @@ test("eski_istakalari_temizle: sadece aynı masanın eski el/oyun kayıtlarını
   eski_istakalari_temizle(d, "KX7P", 2, 3);
   assert.deepEqual(d.anahtarlar(),
     ["okey_KX7P", "okey_isim", "okey_istaka_ABCD_1_1", "okey_istaka_KX7P_2_3"].sort());
+});
+
+test("okunan: masa başına son okunan sohbet id'si saklanır; yoksa ya da bozuksa null", () => {
+  const d = sahte_depo();
+  assert.equal(okunan_al(d, "abcd"), null);
+  okunan_kaydet(d, "abcd", 17);
+  assert.equal(okunan_al(d, "ABCD"), 17);
+  assert.deepEqual(d.anahtarlar(), ["okey_okunan_ABCD"]);
+  assert.equal(okunan_al(sahte_depo({ okey_okunan_WXYZ: "bozuk" }), "WXYZ"), null);
 });

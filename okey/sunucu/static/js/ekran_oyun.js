@@ -163,7 +163,7 @@ function rakip_karti_ciz(kart, durum, koltuk_no) {
 // ---------------------------------------------------------------------------
 
 // yardim: { depo (tarayıcı deposu), gonder, bildirim, onay_sor } (ana.js verir).
-// Dönen nesne: ciz(durum) -> her yeni durumda çağrılır.
+// Dönen nesne: ciz(durum) -> her yeni durumda çağrılır; hata_geldi(); balon_yeri(koltuk) (tepki balonu).
 export function oyun_ekrani_kur(yardim) {
   // Üç rakip kartı yerlerine bir kez konur; hangi koltuğun hangi yerde olduğu çizimde belirlenir.
   const rakip_kartlari = {};
@@ -933,5 +933,14 @@ export function oyun_ekrani_kur(yardim) {
     hareketleri_oynat(onceki, d, eski_konumlar, eski_ogeler);
   }
 
-  return { ciz, hata_geldi };
+  // Tepki balonunun yeri: rakipler için avatarının yanı (masanın içine doğru), benim için alttaki
+  // durum yazısının üstü.
+  function balon_yeri(koltuk) {
+    if (!son_durum) return null;
+    if (koltuk === son_durum.ben) return { kutu: $("masa-durum").getBoundingClientRect(), yon: "ust" };
+    const yon = { ust: "alt", sol: "sag", sag: "sol" }[koltuk_yeri(son_durum.ben, koltuk)];
+    return { kutu: rakip_avatari(son_durum, koltuk).getBoundingClientRect(), yon };
+  }
+
+  return { ciz, hata_geldi, balon_yeri };
 }

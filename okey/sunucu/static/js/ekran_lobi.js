@@ -257,7 +257,7 @@ function oturan_anahtari(koltuk) {
 const $ = (id) => document.getElementById(id);
 
 // yardim: { gonder(mesaj), bildirim(metin, tur), onay_sor(metin, evet_yazisi, evet_ise) } (ana.js verir).
-// Dönen nesne: ciz(durum) -> her yeni durumda çağrılır.
+// Dönen nesne: ciz(durum) -> her yeni durumda çağrılır; balon_yeri(koltuk) (tepki balonu).
 export function lobi_ekrani_kur(yardim) {
   const kartlar = [0, 1, 2, 3].map(() => koltuk_karti_olustur());
   $("lobi-masa").append(...kartlar);
@@ -375,7 +375,14 @@ export function lobi_ekrani_kur(yardim) {
     ilk_cizim = false;
   }
 
-  return { ciz };
+  // Tepki balonunun yeri: koltuk kartındaki avatarın üstü (üstteki kartta altı, ekrandan taşmasın).
+  function balon_yeri(koltuk) {
+    const kart = kartlar[koltuk];
+    const yon = kart.dataset.yer === "ust" ? "alt" : "ust";
+    return { kutu: kart.querySelector(".koltuk-avatar").getBoundingClientRect(), yon };
+  }
+
+  return { ciz, balon_yeri };
 }
 
 // Aynı iş (ör. "bot_koy:2" ya da "baslat") az önce yapıldıysa ikinci basış yok sayılır.

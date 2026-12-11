@@ -1,4 +1,5 @@
-// Tarayıcı deposu (localStorage) yardımcıları: oyuncunun ismi, masa anahtarları ve ıstaka dizilimi.
+// Tarayıcı deposu (localStorage) yardımcıları: oyuncunun ismi, masa anahtarları, ıstaka dizilimi
+// ve sohbette son okunan mesaj.
 // Her fonksiyon depoyu parametre olarak alır; böylece testte gerçek tarayıcı yerine sahte bir depo
 // verilebilir. Sayfada bu parametreye "localStorage" geçilir.
 
@@ -80,4 +81,20 @@ export function eski_istakalari_temizle(depo, kod, oyun_no, el_no) {
     if (daha_eski) silinecekler.push(anahtar);
   }
   silinecekler.forEach((anahtar) => depo.removeItem(anahtar));
+}
+
+// --- Sohbet: son okunan mesajın id'si (masa başına) ---
+// Sayfa yenilenince eski mesajlar yeniden "okunmamış" görünmesin diye saklanır.
+
+function okunan_adi(kod) {
+  return "okey_okunan_" + String(kod).toUpperCase();
+}
+
+export function okunan_al(depo, kod) {
+  const sayi = Number.parseInt(depo.getItem(okunan_adi(kod)) ?? "", 10);
+  return Number.isFinite(sayi) ? sayi : null;
+}
+
+export function okunan_kaydet(depo, kod, id) {
+  guvenli_yaz(depo, okunan_adi(kod), String(id));
 }

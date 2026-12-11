@@ -1,6 +1,7 @@
 // Sayfanın giriş noktası: ana sayfayı kurar, masaya bağlanır ve gelen her durumu doğru ekrana dağıtır.
 // Masanın aşaması "lobi" ise bekleme odası, "oyun / el_sonu / bitti" ise oyun ekranı gösterilir.
 // Bağlantı şeridi, kısa bildirimler ve "başka sekmede açıldı" uyarısı da buradan yönetilir.
+// Sohbet / puan tablosu panelleri ve tepki balonları js/paneller.js'tedir; her durum ona da verilir.
 
 import { Baglanti, masa_ac, masaya_katil } from "./baglanti.js";
 import * as depo from "./depo.js";
@@ -8,6 +9,7 @@ import { ana_ekrani_kur } from "./ekran_ana.js";
 import { lobi_ekrani_kur } from "./ekran_lobi.js";
 import { oyun_ekrani_kur } from "./ekran_oyun.js";
 import { tumunu_iptal } from "./animasyon.js";
+import { paneller_kur, gorunen_alani_izle } from "./paneller.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -143,7 +145,10 @@ function masaya_baglan(kod, token) {
     durum: durum_geldi,
     hata: hata_geldi,
     kapandi: kalici_kapanis,
-    durum_degisti: (hal) => serit_goster(hal === "koptu"),
+    durum_degisti: (hal) => {
+      serit_goster(hal === "koptu");
+      if (hal === "bagli") paneller.baglandi();
+    },
   });
 }
 
@@ -159,6 +164,7 @@ function durum_geldi(durum) {
   const ad = asama_ekrani(durum.asama);
   CIZICILER[ad](durum);
   ekran_goster(ad);
+  paneller.ciz(durum);     // ekran çizildikten sonra: balonlar avatarların yeni yerine konur
 }
 
 // Sunucu bağlantıyı bilerek kapattı: yeniden denenmez, nedeni söylenir.
@@ -178,6 +184,7 @@ function kalici_kapanis(kapanis_kodu) {
 }
 
 function ana_sayfaya_don(mesaj, kod) {
+  paneller.sifirla();
   masa = null;
   son_durum = null;
   history.replaceState(null, "", "/");
@@ -203,6 +210,7 @@ const ana = ana_ekrani_kur({
   vazgec: () => {
     baglanti.kapat();
     serit_goster(false);
+    paneller.sifirla();
     const kod = masa?.kod;
     masa = null;
     son_durum = null;
@@ -228,6 +236,19 @@ const oyun = oyun_ekrani_kur({
   onay_kapat,
 });
 CIZICILER.oyun = (d) => oyun.ciz(d);
+
+// Sohbet, puan tablosu ve tepki balonları. Balon, durumun aşamasına göre bekleme odasındaki ya da
+// oyun masasındaki avatarın yanına konur.
+const paneller = paneller_kur({
+  depo: yerel,
+  gonder: (mesaj) => baglanti.gonder(mesaj),
+  bildirim: bildirim_goster,
+  balon_yeri: (koltuk) => {
+    if (!son_durum) return null;
+    return asama_ekrani(son_durum.asama) === "lobi" ? lobi.balon_yeri(koltuk) : oyun.balon_yeri(koltuk);
+  },
+});
+gorunen_alani_izle();
 
 // --- Açılış: adres /m/KOD mu? ---
 
