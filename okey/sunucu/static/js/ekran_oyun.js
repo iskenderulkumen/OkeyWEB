@@ -17,7 +17,8 @@ import { koltuk_yeri, joker_mi, okey_alinir_mi } from "./kurallar.js";
 import { bas_harfler, avatar_rengi, SIMGE } from "./ekran_lobi.js";
 import {
   aktif_dugmeler, durum_yazisi, isimden, soldaki, bot_oynuyor_mu,
-  birakma_hedefi, ac_istegi, cift_ac_istegi, atis_onayi, isle_konumlari,
+  birakma_hedefi, ac_istegi, cift_ac_istegi, isle_konumlari, atis_karari,
+  el_anahtari as el_anahtari_bul, hamle_anahtari,
 } from "./oyun_durumu.js";
 import { surukleme_kur } from "./surukle.js";
 
@@ -26,6 +27,7 @@ const AZ_SURE = 10;        // son bu kadar saniyede süre halkası kırmızı ol
 const AZ_TAS = 5;          // elinde bu kadar ya da daha az taş kalan rakibin rozeti kırmızı olur
 const SAYAC_ARALIGI = 200; // ms; geri sayımın ekranda yenilenme aralığı
 const HATA_ESLESME = 5000; // ms; sunucu hatası bu kadar içinde gelirse son hamlenin taşı/düğmesi sallanır
+const MESGUL_SURESI = 1500; // ms; gönderilen hamleye cevap gelmezse kilit en geç bu kadar sonra açılır
 const YUVA_PAYI = 3;       // px; yuvalar arasındaki ince boşluğa bırakılan taş en yakın yuvaya gitsin
 
 // Kısa sallanma (hata): sınıf kaldırılıp yeniden eklenir ki üst üste iki hatada da yeniden oynasın.
@@ -183,6 +185,8 @@ export function oyun_ekrani_kur(yardim) {
   let son_istek = null;               // son gönderilen hamle: { k?, dugme?, zaman } (hata gelince sallanacak olan)
   let yuvalar = null;                 // hangi yuvada hangi taş (30 elemanlı dizi)
   let el_anahtari = null;             // "kod oyun_no el_no": değişince yeni el başladı demektir
+  let mesgul = null;                  // hamle gönderildi, cevap bekleniyor (zamanlayıcı); null = serbest
+  let acik_onay = null;               // açık onay sorusu: { no, anahtar } (anahtar = hamle_anahtari)
   let sayac = null;                   // geri sayım zamanlayıcısı
   let bitis = 0;                      // sıradaki oyuncunun süresinin bittiği an (performance.now)
 
@@ -194,11 +198,12 @@ export function oyun_ekrani_kur(yardim) {
 
   // Sunucudaki elle ıstakayı eşitler: kayıtlı dizilim yüklenir, gelen/giden taşlar işlenir, kaydedilir.
   function istakayi_esitle(d) {
-    const anahtar = `${d.kod} ${d.oyun_no} ${d.el_no}`;
+    const anahtar = el_anahtari_bul(d);
     if (anahtar !== el_anahtari) {
       // Yeni el (ya da ilk çizim): bu masanın eski ellerinin kayıtları silinir.
       depo.eski_istakalari_temizle(yardim.depo, d.kod, d.oyun_no, d.el_no);
       el_anahtari = anahtar;
+      yeni_el_sifirla();
     }
     if (!d.el) {
       yuvalar = istaka_esitle(null, []).yuvalar;   // el yok: boş ıstaka, kayda dokunulmaz
@@ -255,16 +260,53 @@ export function oyun_ekrani_kur(yardim) {
   $("dugme-seri-diz").addEventListener("click", () => diz(seri_diz));
   $("dugme-cift-diz").addEventListener("click", () => diz(cift_diz));
 
+  // Taş kimlikleri her elde yeniden kullanılır (yeni elde 15 numaralı taş bambaşka bir taş olabilir).
+  // Bu yüzden yeni el başlayınca eski elden kalan seçim, sürükleme, oklar ve açık sorular silinir.
+  function yeni_el_sifirla() {
+    secili_k = null;
+    son_istek = null;
+    surukleme.iptal();
+    oklari_kapat();
+    onayi_kapat();
+    mesgul_birak();
+  }
+
   // --- Hamle gönderme ve hata ---
+
+  // Aynı anda tek hamle: gönderilen hamlenin cevabı (yeni durum ya da hata) gelene kadar yenisi gönderilmez.
+  // Böylece desteye iki kez dokunmak iki kez çekmeye çalışmaz. Cevap hiç gelmezse kilit kendiliğinden açılır.
+  function mesgul_birak() {
+    clearTimeout(mesgul);
+    mesgul = null;
+  }
 
   // ilgili: sunucu bu hamleyi reddederse sallanacak şey: { k } (ıstakadaki taş) ya da { dugme } (öğe kimliği).
   function hamle_gonder(hamle, ilgili = {}) {
+    if (mesgul !== null) return;
+    mesgul = setTimeout(mesgul_birak, MESGUL_SURESI);
     son_istek = { ...ilgili, zaman: performance.now() };
     yardim.gonder({ tip: "hamle", ...hamle });
   }
 
+  // Onay sorusu ("Aç?", "Yine de at?"): sadece açıldığı el ve sıra hâlâ sürüyorsa evet işe yarar.
+  // Sıra ya da el değişince soru kendiliğinden kapanır (ciz içinde).
+  function onayla(metin, evet_yazisi, evet_ise, secenek) {
+    const anahtar = hamle_anahtari(son_durum);
+    const no = yardim.onay_sor(metin, evet_yazisi, () => {
+      acik_onay = null;
+      if (hamle_anahtari(son_durum) === anahtar) evet_ise();
+    }, secenek);
+    acik_onay = { no, anahtar };
+  }
+
+  function onayi_kapat() {
+    if (acik_onay) yardim.onay_kapat(acik_onay.no);
+    acik_onay = null;
+  }
+
   // Sunucudan hata geldi (bildirimi ana.js gösterir): son hamlenin taşı ya da düğmesi sallanır.
   function hata_geldi() {
+    mesgul_birak();
     const istek = son_istek;
     son_istek = null;
     if (!istek || performance.now() - istek.zaman > HATA_ESLESME) return;
@@ -348,15 +390,22 @@ export function oyun_ekrani_kur(yardim) {
 
   // --- Atma ---
 
-  // Taşı atar; okey ya da işlek taşsa önce onay sorar. Atma şu an mümkün değilse (sıra bende değil,
-  // yandan aldığım taş bekliyor...) yine sunucuya sorulur: nedenini Türkçe söyler ve taş sallanır.
+  // Taşı atar; okey ya da işlek taşsa önce onay sorar. Karar her zaman EN SON gelen duruma göre
+  // verilir: atma şu an mümkün değilse (ör. hızlıca çekip sürükledin, çekme cevabı henüz gelmedi)
+  // hiçbir şey gönderilmez, taş yerinde kalır ve kısa bir ipucu çıkar ("Önce taş çek").
+  // Böylece okey/işlek onayı hiçbir yoldan atlanamaz.
   function tas_at(k) {
     const d = son_durum;
     const tas = taslar_haritasi(d).get(k);
-    if (!tas) return;
+    if (!tas || mesgul !== null) return;
+    const karar = atis_karari(tas, d);
+    if (!karar.gonder) {
+      yardim.bildirim(karar.ipucu, "bilgi");
+      sallandir(istaka_taslari.get(k));
+      return;
+    }
     const gonder = () => hamle_gonder({ islem: "at", kimlik: k }, { k });
-    const soru = son_aktif.has("at") ? atis_onayi(tas, d) : null;
-    if (soru) yardim.onay_sor(soru, "At", gonder);
+    if (karar.soru) onayla(karar.soru, "At", gonder);
     else gonder();
   }
 
@@ -393,7 +442,8 @@ export function oyun_ekrani_kur(yardim) {
       yerel_hata("Istakada per yok: perleri aralarında boş yuva bırakarak diz", "dugme-ac");
       return;
     }
-    yardim.onay_sor(`${perler.length} per, yaklaşık ${toplam} - Aç?`, "Aç",
+    if (mesgul !== null) return;
+    onayla(`${perler.length} per, yaklaşık ${toplam} - Aç?`, "Aç",
       () => hamle_gonder({ islem: "ac", perler }, { dugme: "dugme-ac" }), { tehlike: false });
   });
 
@@ -404,7 +454,8 @@ export function oyun_ekrani_kur(yardim) {
       yerel_hata("Çiftleri ikişer ikişer, aralarında boş yuva bırakarak diz", "dugme-cift-ac");
       return;
     }
-    yardim.onay_sor(`${ciftler.length} çift - Çift aç?`, "Çift aç",
+    if (mesgul !== null) return;
+    onayla(`${ciftler.length} çift - Çift aç?`, "Çift aç",
       () => hamle_gonder({ islem: "cift_ac", ciftler }, { dugme: "dugme-cift-ac" }), { tehlike: false });
   });
 
@@ -429,10 +480,11 @@ export function oyun_ekrani_kur(yardim) {
     const tas = taslar_haritasi(d).get(secili_k);
     if (!per || !tas) return;
     const k = secili_k;
-    // Perdeki okeye dokunulduysa: okeyi al, yerine seçili taşı koy.
+    // Perdeki okeye dokunulduysa ve seçili taş okeyin yerine uyuyorsa: okeyi al, yerine seçili taşı koy.
+    // Uymuyorsa okeye dokunmak da perin kendisine dokunmak sayılır (işleme denenir).
     const dokunulan = olay.target.closest(".tas");
     const per_tasi = dokunulan && per.taslar.find((t) => String(t.k) === dokunulan.dataset.k);
-    if (per_tasi && joker_mi(per_tasi, d.el.okey)) {
+    if (per_tasi && joker_mi(per_tasi, d.el.okey) && okey_alinir_mi(per, tas, d.el.okey)) {
       hamle_gonder({ islem: "okey_al", kimlik: k, per_no }, { k });
       return;
     }
@@ -674,8 +726,11 @@ export function oyun_ekrani_kur(yardim) {
 
   function ciz(d) {
     son_durum = d;
+    mesgul_birak();                     // yeni durum geldi: bekleyen hamlenin cevabı geldi sayılır
     const aktif = aktif_dugmeler(d);
     son_aktif = aktif;
+    // Açık soru başka bir sıraya / ele aitse artık geçersiz: kapanır.
+    if (acik_onay && hamle_anahtari(d) !== acik_onay.anahtar) onayi_kapat();
     $("masa").dataset.asama = d.asama;
     ust_bari_ciz(d);
     rakipleri_ciz(d);

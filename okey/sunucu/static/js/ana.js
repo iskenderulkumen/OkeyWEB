@@ -89,6 +89,7 @@ function uyari_goster(metin, dugme_yazisi, tiklaninca, { vazgec_var = false, teh
   };
   $("uyari-vazgec").hidden = !vazgec_var;
   $("uyari").dataset.vazgecilir = vazgec_var ? "evet" : "";
+  $("uyari").dataset.onay = "";
   $("uyari").classList.add("gorunur");
   // Uyarı açıkken arkadaki uygulamaya dokunulamasın, klavyeyle de gidilemesin.
   $("uygulama").inert = true;
@@ -103,8 +104,19 @@ function uyari_kapat() {
 
 // "Emin misin?" kutusu: evet_yazisi düğmesine basılırsa evet_ise çalışır, "Vazgeç" kapatır.
 // tehlike: false verilirse düğme kırmızı değil yeşil olur (ör. "Aç" önizlemesi).
+// Dönen numara onay_kapat'a verilir: soru artık geçersizse (ör. yeni el başladı) kapatmak için.
+let onay_no = 0;
 function onay_sor(metin, evet_yazisi, evet_ise, { tehlike = true } = {}) {
+  onay_no += 1;
   uyari_goster(metin, evet_yazisi, evet_ise, { vazgec_var: true, tehlike });
+  $("uyari").dataset.onay = String(onay_no);
+  return onay_no;
+}
+
+// Sadece o numaralı soru hâlâ açıksa kapatır (sonradan açılmış başka bir kutuya dokunmaz).
+function onay_kapat(no) {
+  const kutu = $("uyari");
+  if (kutu.classList.contains("gorunur") && kutu.dataset.onay === String(no)) uyari_kapat();
 }
 
 // Vazgeçilebilir kutuyu kapatma yolları: "Vazgeç", kutunun dışına dokunmak ve Esc.
@@ -210,6 +222,7 @@ const oyun = oyun_ekrani_kur({
   gonder: (mesaj) => baglanti.gonder(mesaj),
   bildirim: bildirim_goster,
   onay_sor,
+  onay_kapat,
 });
 CIZICILER.oyun = (d) => oyun.ciz(d);
 

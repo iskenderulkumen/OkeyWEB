@@ -162,6 +162,33 @@ export function atis_onayi(tas, durum) {
   return null;
 }
 
+// Bir atış sunucuya gönderilsin mi? Atma şu an mümkün değilse gönderilmez ve kısa bir ipucu döner
+// (ör. hızlıca çekip sürükleyince çekme cevabı henüz gelmemişse "Önce taş çek"); taş yerine döner.
+// Gönderilecekse okey / işlek taş için sorulacak soru da döner (yoksa null).
+// Dönen: {gonder: false, ipucu} ya da {gonder: true, soru}.
+export function atis_karari(tas, durum) {
+  if (aktif_dugmeler(durum).has("at")) return { gonder: true, soru: atis_onayi(tas, durum) };
+  const { el } = durum;
+  if (!sira_bende(durum)) return { gonder: false, ipucu: "Sıra sende değil" };
+  if (el.asama === "cek") return { gonder: false, ipucu: "Önce taş çek" };
+  return { gonder: false, ipucu: "Önce yandan aldığın taşı kullan ya da geri bırak" };
+}
+
+// --- Yeni el / yeni sıra anahtarları ---
+
+// Hangi el oynanıyor: "kod oyun_no el_no". Taş kimlikleri her elde yeniden kullanıldığı için
+// bu anahtar değişince seçim, sürükleme ve açık sorular sıfırlanmalıdır.
+export function el_anahtari(durum) {
+  return `${durum.kod} ${durum.oyun_no} ${durum.el_no}`;
+}
+
+// Hangi el ve kimin sırası: açılan bir onay sorusu ("Aç?", "Yine de at?") sadece bu anahtar
+// aynı kaldıysa geçerlidir. Aynı sırada çekme -> atma geçişi anahtarı değiştirmez. El yoksa null.
+export function hamle_anahtari(durum) {
+  if (!durum.el) return null;
+  return `${el_anahtari(durum)} ${durum.el.sira}`;
+}
+
 // --- "Ayşe'den", "Mehmet'ten", "Oya'dan", "Bot 3'ten" ---
 
 const KALIN_UNLULER = "aıou";

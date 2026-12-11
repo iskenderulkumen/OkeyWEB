@@ -69,6 +69,12 @@ export function surukleme_kur(kap, geri) {
     if (hareket && olay.pointerId === hareket.id) iptal();
   });
   window.addEventListener("blur", () => iptal());
+  // Yakalama beklenmedik şekilde kaybolursa (ör. kap gizlendi) olaylar bize artık gelmez:
+  // sürükleme iptal edilir ki ıstaka "sürükleniyor" halinde donup kalmasın.
+  // (Normal bırakmada temizle() önce hareketi sıfırlar, bu yüzden burada bir şey olmaz.)
+  kap.addEventListener("lostpointercapture", (olay) => {
+    if (hareket && olay.pointerId === hareket.id) iptal();
+  });
 
   // Taşın o anki öğesinden bir kopya yapar ve body'ye koyar. Boyutu ve yazısı ıstakadaki taşla aynı olsun
   // diye ölçülerini taşırız (ıstakadaki boyutlar CSS değişkenleriyle geliyor, body'de onlar yok).
@@ -98,9 +104,10 @@ export function surukleme_kur(kap, geri) {
 
   function temizle() {
     if (!hareket) return;
-    hareket.hayalet?.remove();
-    if (kap.hasPointerCapture(hareket.id)) kap.releasePointerCapture(hareket.id);
-    hareket = null;
+    const { id, hayalet } = hareket;
+    hareket = null;   // önce sıfırla: yakalamayı bırakmak lostpointercapture tetikler, o da boşa düşsün
+    hayalet?.remove();
+    if (kap.hasPointerCapture(id)) kap.releasePointerCapture(id);
   }
 
   // Sürüklemeyi bırakmadan bitirir: hayalet silinir, taş ıstakadaki yerinde kalır.

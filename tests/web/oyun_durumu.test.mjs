@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   aktif_dugmeler, durum_yazisi, isimden, birakma_hedefi, ac_istegi, cift_ac_istegi, atis_onayi, isle_konumlari,
+  atis_karari, el_anahtari, hamle_anahtari,
 } from "../../okey/sunucu/static/js/oyun_durumu.js";
 
 const tas = (k, r, s, sahte = false) => ({ k, r, s, sahte });
@@ -287,4 +288,49 @@ test("atis_onayi: sıradan taşta onay yok", () => {
   const siradan = tas(42, "kirmizi", 2);
   const d = atma_durumu([siradan, tas(41, "mavi", 7)], [YER_SERI]);
   assert.equal(atis_onayi(siradan, d), null);
+});
+
+// --- atis_karari (bu atış gönderilsin mi, onay sorulsun mu?) ---
+
+test("atis_karari: çekme aşamasındaysam gönderilmez, 'Önce taş çek' denir", () => {
+  const t = tas(41, "mavi", 7);
+  const d = durum({ el: { asama: "cek", elim: [t, tas(42, "kirmizi", 2)], yer_perler: [YER_SERI] } });
+  assert.deepEqual(atis_karari(t, d), { gonder: false, ipucu: "Önce taş çek" });
+});
+
+test("atis_karari: yandan aldığım taş bekliyorsa gönderilmez", () => {
+  const t = tas(42, "kirmizi", 2);
+  const d = durum({ el: { asama: "at", elim: [t, tas(41, "mavi", 7)], yer_perler: [], yandan_alinan: 41 } });
+  assert.deepEqual(atis_karari(t, d), { gonder: false, ipucu: "Önce yandan aldığın taşı kullan ya da geri bırak" });
+});
+
+test("atis_karari: sıra bende değilse gönderilmez", () => {
+  const t = tas(42, "kirmizi", 2);
+  const d = durum({ el: { sira: 1, asama: "at", elim: [t, tas(41, "mavi", 7)], yer_perler: [] } });
+  assert.deepEqual(atis_karari(t, d), { gonder: false, ipucu: "Sıra sende değil" });
+});
+
+test("atis_karari: atabiliyorsam gönderilir; işlek ya da okeyse soru da gelir", () => {
+  const islek = tas(41, "mavi", 7);
+  const siradan = tas(42, "kirmizi", 2);
+  const d = atma_durumu([islek, siradan], [YER_SERI]);
+  assert.deepEqual(atis_karari(islek, d), { gonder: true, soru: "Bu taş işlek, 101 ceza. Yine de at?" });
+  assert.deepEqual(atis_karari(siradan, d), { gonder: true, soru: null });
+});
+
+// --- el_anahtari / hamle_anahtari (yeni el ya da sıra değişti mi?) ---
+
+test("el_anahtari: masa, oyun ve el numarasından oluşur; el değişince değişir", () => {
+  const d = { ...durum(), oyun_no: 1, el_no: 2 };
+  assert.equal(el_anahtari(d), "ABCD 1 2");
+  assert.notEqual(el_anahtari({ ...d, el_no: 3 }), el_anahtari(d));
+});
+
+test("hamle_anahtari: aynı el ve aynı sırada aynı; sıra ya da el değişince farklı; el yoksa null", () => {
+  const d = { ...durum({ el: { asama: "at" } }), oyun_no: 1, el_no: 2 };
+  const ayni = { ...durum({ el: { asama: "cek" } }), oyun_no: 1, el_no: 2 };
+  assert.equal(hamle_anahtari(d), hamle_anahtari(ayni));
+  assert.notEqual(hamle_anahtari({ ...d, el: { ...d.el, sira: 1 } }), hamle_anahtari(d));
+  assert.notEqual(hamle_anahtari({ ...d, el_no: 3 }), hamle_anahtari(d));
+  assert.equal(hamle_anahtari({ ...d, el: null }), null);
 });
