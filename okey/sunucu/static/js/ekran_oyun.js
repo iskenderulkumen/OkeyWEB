@@ -27,6 +27,7 @@ import {
 import { surukleme_kur } from "./surukle.js";
 import {
   fark_bul, tumunu_iptal, konumlari_olc, flip_kaydir, uc, belir, dagit, sol_ve_kay, sira_parlat, zipla, gizle,
+  tas_stili,
 } from "./animasyon.js";
 
 const HAMLE_SURESI = 30;   // sn; sunucudaki okey/masa/ayarlar.py HAMLE_SURESI ile aynı (halkanın dolu hali)
@@ -277,7 +278,7 @@ export function oyun_ekrani_kur(yardim) {
     for (const [k, kutu] of ozel_konumlar ?? []) eski.set(String(k), kutu);
     degistir();
     istakayi_ciz(d);
-    flip_kaydir(ogeler.filter((o) => o.isConnected), eski);
+    return flip_kaydir(ogeler.filter((o) => o.isConnected), eski);
   }
   $("dugme-seri-diz").addEventListener("click", () => diz(seri_diz));
   $("dugme-cift-diz").addEventListener("click", () => diz(cift_diz));
@@ -396,19 +397,27 @@ export function oyun_ekrani_kur(yardim) {
     // Atma alanına bırakılıp gönderilen taş, cevap gelene kadar ıstakada görünmez (yoksa bir an
     // ıstakaya dönüp sonra uçar). Yeni durum gelince ya da en geç kısa süre sonra yeniden görünür
     // (sunucu reddederse taş yerinde durur ve sallanır).
-    if (hedef?.tur === "at" && tas_at(k)) {
+    // Atma reddedilirse (ör. önce taş çekmen gerek) taş önce yerine kayar, SONRA sallanır:
+    // ikisi aynı anda oynasaydı kayma ("translate") sallanmayı örterdi.
+    let sallanacak = false;
+    if (hedef?.tur === "at" && tas_at(k, () => { sallanacak = true; })) {
       son_birakma = { k, kutu, zaman: performance.now() };
       gizle(istaka_taslari.get(k), BIRAKMA_HATIRASI / 3);
       return;
     }
     const d = son_durum;
-    istakayi_kaydirarak_ciz(d, () => {
+    const kaymalar = istakayi_kaydirarak_ciz(d, () => {
       // Hedef o anki (belki sürükleme sırasında yeniden çizilmiş) ıstakaya göre uygulanır.
       const kaynak = yuvalar.indexOf(k);
       if (hedef?.tur !== "yuva" || kaynak === -1 || kaynak === hedef.no) return;  // yerine döner
       yuvalar = tasi(yuvalar, kaynak, hedef.no);          // dolu yuvaysa iki taş yer değiştirir
       istaka_kaydet(d);
     }, kutu ? [[k, kutu]] : null);
+    if (sallanacak) {
+      // Kayma bitince (ya da yeni durum gelip iptal edilince) sallan; kayma yoksa hemen.
+      Promise.allSettled(kaymalar.map((a) => a.finished))
+        .then(() => sallandir(istaka_taslari.get(k)));
+    }
   }
 
   const surukleme = surukleme_kur($("istaka"), {
@@ -433,14 +442,15 @@ export function oyun_ekrani_kur(yardim) {
   // hiçbir şey gönderilmez, taş yerinde kalır ve kısa bir ipucu çıkar ("Önce taş çek").
   // Böylece okey/işlek onayı hiçbir yoldan atlanamaz.
   // Dönen: hamle hemen gönderildiyse true (onay sorulduysa ya da gönderilmediyse false).
-  function tas_at(k) {
+  // sallat: atma olmazsa taşı sallayan iş (sürükle-bırakta taş önce yerine kaysın diye sonraya bırakılır).
+  function tas_at(k, sallat = () => sallandir(istaka_taslari.get(k))) {
     const d = son_durum;
     const tas = taslar_haritasi(d).get(k);
     if (!tas || mesgul !== null) return false;
     const karar = atis_karari(tas, d);
     if (!karar.gonder) {
       yardim.bildirim(karar.ipucu, "bilgi");
-      sallandir(istaka_taslari.get(k));
+      sallat();
       return false;
     }
     const gonder = () => hamle_gonder({ islem: "at", kimlik: k }, { k });
@@ -776,14 +786,36 @@ export function oyun_ekrani_kur(yardim) {
     return rakip_kartlari[koltuk_yeri(d.ben, koltuk)].querySelector(".rakip-avatar");
   }
 
+  // Taşın bulunduğu bölge: "istaka", "yer" (yerdeki perler) ya da null (gösterge, atılan yuvaları).
+  function tas_bolgesi(oge) {
+    if (oge.closest("#istaka")) return "istaka";
+    if (oge.closest("#yer-perler")) return "yer";
+    return null;
+  }
+
+  // Atma alanına bıraktığım taşın hatırası: sadece taş bu durumda gerçekten elimden çıktıysa
+  // kullanılır (oradan uçar). Taş hâlâ elimdeyse (ör. araya bir botun durumu girdi) bir sonraki
+  // duruma saklanır; süresi dolduysa unutulur.
+  function birakma_hatirasi(d) {
+    if (!son_birakma) return null;
+    if (performance.now() - son_birakma.zaman >= BIRAKMA_HATIRASI) {
+      son_birakma = null;
+      return null;
+    }
+    if (d.el.elim.some((t) => t.k === son_birakma.k)) return null;
+    const birakma = son_birakma;
+    son_birakma = null;
+    return birakma;
+  }
+
   // Bir taş artık başka yerde mi (yarım pikselden az fark "aynı yer" sayılır)?
   function yer_degisti(a, b) {
     return Math.abs(a.left - b.left) >= 0.5 || Math.abs(a.top - b.top) >= 0.5 || Math.abs(a.width - b.width) >= 0.5;
   }
 
   // eski_konumlar: çizimden önce ölçülen taş yerleri (data-k -> kutu).
-  // eski_istakadakiler: çizimden önce ıstakada olan taşların kimlikleri (sayı).
-  function hareketleri_oynat(onceki, d, eski_konumlar, eski_istakadakiler) {
+  // eski_ogeler: çizimden önce her taşın öğesi ve bulunduğu bölge (data-k -> { oge, bolge }).
+  function hareketleri_oynat(onceki, d, eski_konumlar, eski_ogeler) {
     if (!d.el) return;
     // İlk çizim ya da yeni el: taş kimlikleri yeniden kullanıldığı için kaydırma yok, taşlar dağıtılır.
     if (!onceki?.el || el_anahtari_bul(onceki) !== el_anahtari_bul(d)) {
@@ -791,18 +823,17 @@ export function oyun_ekrani_kur(yardim) {
       return;
     }
     const olaylar = fark_bul(onceki, d, d.ben);
-    const plan = hareket_plani(d, olaylar, eski_konumlar, eski_istakadakiler);
+    const plan = hareket_plani(d, olaylar, eski_konumlar, eski_ogeler);
     plani_oynat(plan, d, olaylar);
   }
 
   // 1. adım (sadece ölçme): her taş için ne olacağına karar verilir, gereken bütün kutular ölçülür.
   // Ölçme ve animasyon başlatma (yazma) ayrı döngülerde: tarayıcı düzeni bir kez hesaplar.
-  function hareket_plani(d, olaylar, eski_konumlar, eski_istakadakiler) {
+  function hareket_plani(d, olaylar, eski_konumlar, eski_ogeler) {
     const suruklenen = String(surukleme.suruklenen());
     const ogeler = ekran_taslari().filter((o) => o.dataset.k !== suruklenen);
     const yeni_konumlar = konumlari_olc(ogeler);
-    const birakma = son_birakma && performance.now() - son_birakma.zaman < BIRAKMA_HATIRASI ? son_birakma : null;
-    son_birakma = null;
+    const birakma = birakma_hatirasi(d);
     const cekilen_ortadan = new Set(olaylar.filter((o) => o.tur === "cektim" && o.kaynak === "orta").map((o) => String(o.kimlik)));
     const rakip_atislari = new Map(olaylar.filter((o) => o.tur === "rakip_atti").map((o) => [String(o.tas.k), o]));
     const rakip_inenler = new Set(olaylar
@@ -818,16 +849,18 @@ export function oyun_ekrani_kur(yardim) {
       if (birakma && String(birakma.k) === k && birakma.kutu) eski = birakma.kutu;   // atma alanına bıraktığım taş
       if (eski) {
         if (!yer_degisti(eski, yeni)) continue;
-        // Istakanın içinde kalan taş kendisi kayar; başka bir yere geçen (atılan, yere inen,
-        // yandan çekilen) taş üstte uçan bir kopyayla gider.
-        const istakada_kaldi = eski_istakadakiler.has(Number(k)) && istaka_taslari.get(Number(k)) === oge;
-        if (istakada_kaldi && eski !== birakma?.kutu) plan.kaydir.push(oge);
-        else plan.uc.push({ oge, eski, yeni, yere: Boolean(oge.closest("#yer-perler")) });
+        // Aynı bölgede (ıstaka ya da yer) aynı öğe olarak kalan taş kendisi kayar (yerdeki
+        // perler kayınca da taş kutusunun içinde kalır, kırpılır); başka bir yere geçen (atılan,
+        // yere inen, yandan çekilen) taş üstte uçan bir kopyayla gider.
+        const once = eski_ogeler.get(k);
+        const yerinde_kaldi = once?.oge === oge && once.bolge !== null && once.bolge === tas_bolgesi(oge);
+        if (yerinde_kaldi && eski !== birakma?.kutu) plan.kaydir.push(oge);
+        else plan.uc.push({ oge, eski, yeni, yere: tas_bolgesi(oge) === "yer", stil: tas_stili(oge) });
       } else if (cekilen_ortadan.has(k)) {
-        plan.uc.push({ oge, eski: deste, yeni, kavis: 22 });
+        plan.uc.push({ oge, eski: deste, yeni, kavis: 22, stil: tas_stili(oge) });
       } else if (rakip_atislari.has(k)) {
         const avatar = rakip_avatari(d, rakip_atislari.get(k).koltuk).getBoundingClientRect();
-        plan.uc.push({ oge, eski: avatar, yeni, kavis: 10 });
+        plan.uc.push({ oge, eski: avatar, yeni, kavis: 10, stil: tas_stili(oge) });
         rakip_atislari.delete(k);
       } else if (rakip_inenler.has(k)) {
         plan.belir.push(oge);
@@ -852,7 +885,7 @@ export function oyun_ekrani_kur(yardim) {
     for (const u of plan.uc) {
       // Yere inen taşlar arka arkaya (kısa aralıkla) uçar: per yerine dizilerek oturur.
       const gecikme = u.yere ? Math.min(yere_sira++ * 35, 200) : 0;
-      uc(u.oge, u.eski, u.yeni, u.yere ? 420 : 380, { kavis: u.kavis ?? (u.yere ? 16 : 0), gecikme });
+      uc(u.oge, u.eski, u.yeni, u.yere ? 420 : 380, { kavis: u.kavis ?? (u.yere ? 16 : 0), gecikme, stil: u.stil });
     }
     plan.belir.forEach((oge, sira) => belir(oge, 360, Math.min(sira * 40, 240)));
     for (const { olay, kutu, orta } of plan.solan) {
@@ -871,8 +904,9 @@ export function oyun_ekrani_kur(yardim) {
     // Önce süren animasyonlar bitmiş haline atlar, sonra taşların şimdiki yerleri ölçülür.
     tumunu_iptal();
     const onceki = son_durum;
-    const eski_konumlar = konumlari_olc(ekran_taslari());
-    const eski_istakadakiler = new Set(istaka_taslari.keys());
+    const eski_taslar = ekran_taslari();
+    const eski_konumlar = konumlari_olc(eski_taslar);
+    const eski_ogeler = new Map(eski_taslar.map((o) => [o.dataset.k, { oge: o, bolge: tas_bolgesi(o) }]));
     son_durum = d;
     mesgul_birak();                     // yeni durum geldi: bekleyen hamlenin cevabı geldi sayılır
     const aktif = aktif_dugmeler(d);
@@ -896,7 +930,7 @@ export function oyun_ekrani_kur(yardim) {
     dugmeleri_ciz(d, aktif);
     durumu_ciz(d);
     sayaci_kur(d);
-    hareketleri_oynat(onceki, d, eski_konumlar, eski_istakadakiler);
+    hareketleri_oynat(onceki, d, eski_konumlar, eski_ogeler);
   }
 
   return { ciz, hata_geldi };

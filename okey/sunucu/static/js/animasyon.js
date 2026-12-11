@@ -146,9 +146,11 @@ function animasyon_var(oge) {
 // Aynı kap içinde yeri değişen taşları eski yerinden yenisine kaydırır (taşın kendisi kayar).
 // Önce bütün yeni konumlar ölçülür, sonra animasyonlar başlatılır: ölçme ve yazma karışmaz.
 // yeni_konumlar verilirse (çağıran zaten ölçtüyse) yeniden ölçülmez.
+// Dönen: başlatılan animasyonlar (bitişini bekleyip ardından başka bir şey oynatmak için).
 export function flip_kaydir(ogeler, onceki_konumlar, ms = 300, yeni_konumlar = null) {
   const sure_ms = sure(ms);
-  if (sure_ms === 0) return;
+  const baslayanlar = [];
+  if (sure_ms === 0) return baslayanlar;
   const kaymalar = [];
   for (const oge of ogeler) {
     const eski = onceki_konumlar.get(oge.dataset.k);
@@ -172,17 +174,21 @@ export function flip_kaydir(ogeler, onceki_konumlar, ms = 300, yeni_konumlar = n
       { duration: sure_ms, easing: EGRI },
     );
     kaydet([a], () => oge.classList.remove("kayiyor"));
+    baslayanlar.push(a);
   }
+  return baslayanlar;
 }
 
 // Taşı (öğenin bir kopyasını) ekranın üstünde kaynak kutudan hedef kutuya uçurur. Gerçek öğe zaten
 // hedefte durur; uçuş boyunca sadece görünmez olur. Kopya sayfanın en üstünde uçtuğu için kaydırılan
 // ya da taşanı kesen kutular (yerdeki perler) onu yolda kırpmaz.
 // kavis: yolun ortasında kaç piksel yukarı kalksın (çekmede hafif bir yay).
-export function uc(oge, kaynak_kutu, hedef_kutu, ms = 380, { kavis = 0, gecikme = 0 } = {}) {
+// stil: { fontSize, borderRadius } - öğenin yazı boyu ve köşesi; çağıran bunları ölçme adımında
+// okur (tas_stili) ki animasyon başlatılan döngüde getComputedStyle çağrılmasın.
+export function uc(oge, kaynak_kutu, hedef_kutu, ms = 380, { kavis = 0, gecikme = 0, stil = null } = {}) {
   const sure_ms = sure(ms);
   if (sure_ms === 0 || !animasyon_var(oge) || !hedef_kutu.width) return;
-  const kopya = ucan_kopya(oge, hedef_kutu);
+  const kopya = ucan_kopya(oge, hedef_kutu, stil ?? tas_stili(oge));
   const sx = kaynak_kutu.width / hedef_kutu.width;
   const sy = kaynak_kutu.height / hedef_kutu.height;
   const dx = kaynak_kutu.left - hedef_kutu.left;
@@ -206,7 +212,13 @@ export function uc(oge, kaynak_kutu, hedef_kutu, ms = 380, { kavis = 0, gecikme 
 
 // Uçan kopya: hedefteki öğenin görünüşü, hedef kutunun boyunda, sayfanın en üstünde.
 // Taş boyları CSS değişkenleriyle geldiği için ölçüler kopyaya elle verilir (sürükleme hayaleti gibi).
-function ucan_kopya(oge, kutu) {
+// Uçan kopyanın öğeden alması gereken stil (ölçme adımında okunur).
+export function tas_stili(oge) {
+  const stil = getComputedStyle(oge);
+  return { fontSize: stil.fontSize, borderRadius: stil.borderRadius };
+}
+
+function ucan_kopya(oge, kutu, stil) {
   const kopya = oge.cloneNode(true);
   kopya.classList.remove("secili", "suruklenen", "sallan-hata", "kayiyor", "gecici");
   kopya.classList.add("ucan-tas");
@@ -214,7 +226,6 @@ function ucan_kopya(oge, kutu) {
   kopya.setAttribute("aria-hidden", "true");
   kopya.style.setProperty("--tas-g", kutu.width + "px");
   kopya.style.setProperty("--tas-y", kutu.height + "px");
-  const stil = getComputedStyle(oge);
   kopya.style.fontSize = stil.fontSize;
   kopya.style.borderRadius = stil.borderRadius;
   kopya.style.left = kutu.left + "px";
@@ -261,6 +272,7 @@ export function sol_ve_kay(oge, kaynak_kutu, hedef_nokta, ms = 450) {
   const sure_ms = sure(ms);
   if (sure_ms === 0 || !animasyon_var(oge)) return;
   oge.classList.add("ucan-tas", "solan");
+  oge.removeAttribute("data-k");          // geçici görüntü: masadaki taşlarla karışmasın
   oge.setAttribute("aria-hidden", "true");
   const x = kaynak_kutu.left + kaynak_kutu.width / 2;
   const y = kaynak_kutu.top + kaynak_kutu.height / 2;

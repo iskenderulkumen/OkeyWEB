@@ -7,6 +7,7 @@ import * as depo from "./depo.js";
 import { ana_ekrani_kur } from "./ekran_ana.js";
 import { lobi_ekrani_kur } from "./ekran_lobi.js";
 import { oyun_ekrani_kur } from "./ekran_oyun.js";
+import { tumunu_iptal } from "./animasyon.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -42,7 +43,9 @@ function asama_ekrani(asama) {
 
 // Bir bölümü gösterir, diğerlerini gizler. Geçişin kendisi CSS'te (.ekran / .ekran.etkin).
 // Gizli bölümler "inert" olur: içlerine dokunulamaz, klavyeyle de gidilemez.
+// Oyun ekranından çıkılınca süren taş animasyonları (ve uçan kopyaları) hemen bitirilir.
 function ekran_goster(ad) {
+  if (ad !== "oyun") tumunu_iptal();
   for (const bolum of document.querySelectorAll(".ekran")) {
     const etkin = bolum.id === ad;
     bolum.classList.toggle("etkin", etkin);
