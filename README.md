@@ -62,7 +62,9 @@ source ~/.nvm/nvm.sh && node --test tests/web/
 4. Gerekirse güvenlik duvarında 8000 portuna izin ver.
 
 Sayfa, masa anahtarını tarayıcıda saklar; sayfayı yenilersen ya da `/m/KOD` adresini tekrar
-açarsan aynı koltuğa otomatik geri bağlanırsın.
+açarsan aynı koltuğa otomatik geri bağlanırsın. Anahtarı kaybettiysen (ör. başka tarayıcı),
+oyun bitince aynı linkten isim yazıp katılırsan bağlı olmayan bir oyuncunun koltuğunu (puanıyla)
+alırsın.
 
 ## Render'a yükleme
 
@@ -76,7 +78,9 @@ Oyun Render'ın ücretsiz paketinde çalışır. Canlı adres: `https://okeyweb.
    - Build Command: `pip install -r requirements.txt`
    - Start Command: `uvicorn okey.sunucu.app:app --host 0.0.0.0 --port $PORT`
    - Instance Type: Free
-4. Kart bilgisi girilmez. Kart yokken kota dolarsa servis durur, ücret çıkmaz.
+   - Environment Variables (ortam değişkenleri): `PYTHON_VERSION` = `3.10.12`
+     (repodaki `.python-version` dosyası da aynı sürümü söyler; oyun Python 3.10 ile denendi)
+4. Kart bilgisi girilmez. Kart bilgisi girilmediği için ücret çekilemez; ücretsiz kota dolarsa servis o ay durur.
 
 Ücretsiz paketin sınırları:
 
