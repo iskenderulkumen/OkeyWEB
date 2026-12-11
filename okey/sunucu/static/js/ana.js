@@ -6,6 +6,7 @@ import { Baglanti, masa_ac, masaya_katil } from "./baglanti.js";
 import * as depo from "./depo.js";
 import { ana_ekrani_kur } from "./ekran_ana.js";
 import { lobi_ekrani_kur } from "./ekran_lobi.js";
+import { oyun_ekrani_kur } from "./ekran_oyun.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -49,14 +50,11 @@ function ekran_goster(ad) {
   }
 }
 
-// Bölümleri dolduran çiziciler. Oyun ekranı şimdilik yer tutucu (sonraki adımda gelir).
-// "lobi" çizicisi, dosyanın aşağısında bekleme odası kurulunca atanır.
+// Bölümleri dolduran çiziciler. İkisi de dosyanın aşağısında, ekranlar kurulunca atanır.
+// "oyun" çizicisi oyun, el sonu ve oyun bitti aşamalarının hepsini çizer.
 const CIZICILER = {
   lobi: null,
-  oyun(d) {
-    $("oyun-kod").textContent = d.kod;
-    $("oyun-asama").textContent = d.asama;
-  },
+  oyun: null,
 };
 
 // --- Bağlantı şeridi, bildirim, uyarı ---
@@ -198,6 +196,15 @@ const lobi = lobi_ekrani_kur({
   onay_sor,
 });
 CIZICILER.lobi = (d) => lobi.ciz(d);
+
+// Oyun masası: ıstaka dizilimini tarayıcı deposunda saklar (yenilemede korunur).
+const oyun = oyun_ekrani_kur({
+  depo: yerel,
+  gonder: (mesaj) => baglanti.gonder(mesaj),
+  bildirim: bildirim_goster,
+  onay_sor,
+});
+CIZICILER.oyun = (d) => oyun.ciz(d);
 
 // --- Açılış: adres /m/KOD mu? ---
 

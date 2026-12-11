@@ -48,7 +48,7 @@ export function lobi_yeri(ben, koltuk) {
 // Simgeler (satır içi SVG; içinde veri yok, sabit şablon)
 // ---------------------------------------------------------------------------
 
-const SIMGE = {
+export const SIMGE = {
   eksi: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>',
   arti: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg>',
   bot: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3.5"/><path d="M12 8V5"/><circle cx="12" cy="4" r="1.2"/><circle cx="9.5" cy="13" r="1.3" class="dolu"/><circle cx="14.5" cy="13" r="1.3" class="dolu"/><path d="M3 13v2M21 13v2"/></svg>',
@@ -64,12 +64,12 @@ const EYLEM_DUGMESI = {
   cikar: { yazi: "Çıkar", simge: SIMGE.cikar, sinif: "tehlike" },
 };
 
-// Avatar renkleri: isimden hep aynı renk çıksın diye isme göre seçilir.
+// Avatar renkleri: isimden hep aynı renk çıksın diye isme göre seçilir (oyun ekranı da kullanır).
 const AVATAR_RENKLERI = [
   ["#7c6cf0", "#4b3fb8"], ["#f0716c", "#b83f4f"], ["#f0b35c", "#b8762f"],
   ["#4fb8e8", "#2f74b8"], ["#e46cc4", "#9e3f8a"], ["#5fd0a8", "#2f8a6c"],
 ];
-function avatar_rengi(isim) {
+export function avatar_rengi(isim) {
   let toplam = 0;
   for (const harf of isim) toplam = (toplam * 31 + harf.codePointAt(0)) >>> 0;
   const [ust, alt] = AVATAR_RENKLERI[toplam % AVATAR_RENKLERI.length];

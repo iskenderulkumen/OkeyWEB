@@ -1,5 +1,5 @@
 /* Ekran yerleşimleri: üç bölüm (ana sayfa, bekleme odası, oyun) arasında yumuşak geçiş, ana sayfa,
-   bekleme odası, bağlantı şeridi, bildirim, uyarı kutusu ve "Telefonu yan çevir" uyarısı.
+   bekleme odası, oyun masası, bağlantı şeridi, bildirim, uyarı kutusu ve "Telefonu yan çevir" uyarısı.
    Ortak parçalar (renkler, düğmeler, taşlar) tema.css'tedir. */
 
 /* --- Uygulama kabı ve ekran geçişi --- */
@@ -220,13 +220,464 @@
   .ana-taslar .tas { font-size: 18px; }
 }
 
-/* --- Yer tutucu bölüm (oyun ekranı sonraki adımda dolacak) --- */
+/* --- Oyun masası --- */
+/* Izgara: üstte bar (masa bilgisi, karşıdaki oyuncu, simgeler), ortada solda/sağda rakipler ve
+   aralarında masa (orta panel + yerdeki perler + atılan taş yuvaları), altta ıstaka ve düğmeler.
+   Istaka taşlarının boyu ekran yüksekliğinden hesaplanır; böylece 375 px yükseklikte de sığar. */
 
-#oyun { display: grid; place-items: center; }
-.yer-tutucu { padding: 24px 32px; text-align: center; }
-.yer-tutucu h2 { margin: 0 0 12px; font-size: 22px; }
-.yer-tutucu p { margin: 6px 0; color: var(--metin-ikincil); }
-.yer-tutucu-alt { font-size: 12px; }
+#oyun {
+  padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+           max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+.masa {
+  --istaka-y: clamp(36px, 11.2dvh, 58px);          /* ıstaka taşı yüksekliği */
+  --istaka-g: calc(var(--istaka-y) * .74);          /* ıstaka taşı genişliği */
+  --istaka-ara: 3px;                                /* yuvalar arası boşluk */
+  height: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 84px;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "ust    ust    ust"
+    "sol    orta   sag"
+    "istaka istaka istaka"
+    "alt    alt    alt";
+  gap: 4px 8px;
+}
+
+/* Üst bar */
+.masa-ust {
+  grid-area: ust;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+}
+.masa-bilgi { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.masa-kod { font-size: 11px; padding: 4px 9px 4px 11px; color: var(--metin-ikincil); }
+.masa-el { font-size: 12px; font-weight: 600; color: var(--metin-ikincil); white-space: nowrap; }
+/* Kendi toplam puanın (rakiplerinki kartlarında yazar) */
+.masa-puanim { font-size: 12px; color: var(--metin-ikincil); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.masa-puanim b { color: var(--metin); font-weight: 700; }
+.masa-simgeler { justify-self: end; display: flex; gap: 6px; }
+.masa-simgeler .simge-dugme { min-height: 34px; width: 34px; height: 34px; }
+
+#rakip-sol { grid-area: sol; align-self: center; justify-self: start; }
+#rakip-sag { grid-area: sag; align-self: center; justify-self: end; }
+
+/* --- Rakip kartı --- */
+
+.rakip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: opacity var(--sure-orta) var(--egri);
+}
+/* Yandakiler dikey: avatar, isim, taş sayısı, puan alt alta */
+.rakip[data-yer="sol"], .rakip[data-yer="sag"] { flex-direction: column; gap: 4px; text-align: center; }
+.rakip[data-yer="sol"] .rakip-alt, .rakip[data-yer="sag"] .rakip-alt { flex-direction: column; gap: 3px; }
+
+.rakip-avatar { width: 36px; height: 36px; font-size: 12.5px; letter-spacing: .02em; }
+.rakip-bilgi { display: flex; flex-direction: column; align-items: inherit; gap: 3px; min-width: 0; }
+.rakip[data-yer="ust"] .rakip-bilgi { align-items: flex-start; }
+.rakip[data-yer="sol"] .rakip-bilgi, .rakip[data-yer="sag"] .rakip-bilgi { align-items: center; }
+.rakip-isim {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rakip-alt { display: flex; align-items: center; gap: 7px; }
+.rakip-puan { font-size: 10.5px; color: var(--metin-ikincil); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Taş sayısı rozeti: küçük bir taş sırtı simgesi + sayı (5 ve altı kırmızı: .az) */
+.rakip-tas { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; padding: 1px 7px 1px 5px; font-variant-numeric: tabular-nums; }
+.rakip-tas-simge {
+  width: 7px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: .55;
+}
+
+/* Bot: avatarda robot simgesi; insanın yerine bot oynuyorsa avatarın altında küçük "bot" etiketi */
+.rakip-bot-simge { display: none; }
+.rakip-bot-simge svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rakip-bot-simge svg .dolu { fill: currentColor; stroke: none; }
+.rakip.bot-koltuk .rakip-bot-simge { display: grid; place-items: center; color: rgba(255, 255, 255, .85); }
+.rakip-bot {
+  display: none;
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  line-height: 1.3;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #2b2f48;
+  border: 1px solid var(--kenar-guclu);
+  color: var(--metin-ikincil);
+}
+.rakip.bot-oynuyor:not(.bot-koltuk) .rakip-bot { display: block; }
+
+/* Bağlantısı kopan oyuncu soluk */
+.rakip.kopuk { opacity: .45; }
+
+/* Sırası gelen: avatarın çevresinde kalan süreyi gösteren halka (--oran: 1 dolu, 0 boş) ve parıltı.
+   Son 10 saniyede halka kırmızı. */
+.rakip-avatar::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: conic-gradient(var(--halka-renk, var(--vurgu)) calc(var(--oran, 1) * 360deg),
+                             rgba(255, 255, 255, .12) 0);
+  /* Ortası oyulur: sadece dıştaki 3 px'lik halka görünür */
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  opacity: 0;
+  transition: opacity var(--sure-orta) var(--egri);
+}
+.rakip.sirada .rakip-avatar { box-shadow: 0 0 18px rgba(52, 211, 153, .5); }
+.rakip.sirada .rakip-avatar::before { opacity: 1; }
+.rakip.az-sure { --halka-renk: var(--hata); }
+.rakip.sirada.az-sure .rakip-avatar { box-shadow: 0 0 18px rgba(248, 113, 113, .5); }
+.rakip.sirada .rakip-isim { color: #fff; }
+
+/* --- Masanın ortası --- */
+
+.masa-orta {
+  grid-area: orta;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Gösterge, okey ve orta deste: buzlu cam panelde yan yana */
+.orta-panel {
+  --tas-g: 24px;
+  --tas-y: 32px;
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 6px 16px 8px;
+  border-radius: 14px;
+  flex: none;
+}
+.orta-panel .tas { font-size: 14px; }
+.orta-panel .tas-nokta { width: 4px; height: 4px; margin-top: 2px; }
+.orta-panel .tas-rozet { font-size: 6.5px; top: -7px; }
+.orta-kume { display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.orta-etiket {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--metin-ikincil);
+}
+.orta-tas { min-width: var(--tas-g); min-height: var(--tas-y); }
+
+/* Orta deste: üst üste üç taş sırtı, üstünde kalan sayı */
+.deste { position: relative; width: var(--tas-g); height: var(--tas-y); border-radius: 6px; }
+.deste .tas-sirt { position: absolute; inset: 0; width: auto; height: auto; }
+.deste .tas-sirt:nth-child(1) { transform: translate(-3px, 3px); opacity: .5; }
+.deste .tas-sirt:nth-child(2) { transform: translate(-1.5px, 1.5px); opacity: .75; }
+.deste-sayi {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.deste.bos .tas-sirt { opacity: .2; }
+/* Çekme sırasında deste hafifçe nabız gibi atar */
+.deste.vurgulu { outline: 2px solid rgba(52, 211, 153, .75); outline-offset: 2px; animation: cekme-nabzi 1.6s ease-in-out infinite; }
+
+/* Perler + iki yandaki atılan taş yuvaları */
+.masa-zemin {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Atılan taş yuvası: solda soldakinin attığı (alınabilir), sağda senin attığın (atma alanı) */
+.atilan {
+  --tas-g: 26px;
+  --tas-y: 35px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 64px;
+}
+.atilan-yuva {
+  position: relative;
+  min-width: calc(var(--tas-g) + 10px);
+  min-height: calc(var(--tas-y) + 10px);
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1.5px dashed var(--kenar-guclu);
+  background: rgba(0, 0, 0, .14);
+  transition: border-color var(--sure-orta) var(--egri), box-shadow var(--sure-orta) var(--egri);
+}
+.atilan .tas { font-size: 15px; }
+.atilan-yazi {
+  font-size: 10px;
+  color: var(--metin-ikincil);
+  white-space: nowrap;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Yığındaki taş sayısı (1'den fazlaysa); alt köşede, okey etiketiyle çakışmasın */
+.atilan-sayi {
+  position: absolute;
+  bottom: -7px;
+  right: -7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  font-weight: 800;
+  background: #2b2f48;
+  border: 1px solid var(--kenar-guclu);
+  color: var(--metin-ikincil);
+  font-variant-numeric: tabular-nums;
+}
+.atilan-sayi[hidden] { display: none; }
+/* Alınabilir / atılabilir: vurgu renginde düz çerçeve ve hafif nabız */
+.atilan.vurgulu .atilan-yuva {
+  border-style: solid;
+  border-color: rgba(52, 211, 153, .75);
+  animation: cekme-nabzi 1.6s ease-in-out infinite;
+}
+.atilan.vurgulu .atilan-yazi { color: var(--vurgu); }
+@keyframes cekme-nabzi {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+  50%      { box-shadow: 0 0 14px 1px rgba(52, 211, 153, .45); }
+}
+
+/* Yerdeki perler: iki sıra halinde, sütun sütun dolar; sığmazsa yatay kayar */
+.yer-perler {
+  align-self: stretch;
+  min-width: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, max-content);
+  justify-content: safe center;
+  align-content: center;
+  gap: 13px 8px;
+  padding: 9px 4px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.yer-perler::-webkit-scrollbar { display: none; }
+.yer-perler.tasiyor {
+  padding-inline: 12px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+}
+.yer-per {
+  position: relative;
+  justify-self: start;
+  display: flex;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, .22);
+  border: 1px solid var(--kenar);
+}
+.yer-per.benim { border-color: rgba(52, 211, 153, .35); }
+.yer-per.cift { background: rgba(124, 108, 240, .10); }
+.yer-per-taslar { display: flex; gap: 2px; }
+/* Yerdeki okeyin halkası yeter; küçük "OKEY" etiketi açanın adının üstüne binmesin */
+.yer-per .tas-rozet { display: none; }
+.yer-per-sahip {
+  position: absolute;
+  top: -8px;
+  left: 6px;
+  max-width: calc(100% - 8px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--metin-ikincil);
+  background: #1a1b36;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.yer-per.benim .yer-per-sahip { color: var(--vurgu); }
+/* Henüz per yokken ortada soluk bir yazı */
+.yer-per.yer-bos {
+  grid-row: 1 / -1;
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: 11px;
+  color: var(--metin-soluk);
+}
+
+/* --- Istaka: 2 sıra x 15 yuva, cam bir rafta --- */
+
+.istaka {
+  grid-area: istaka;
+  justify-self: center;
+  --tas-g: var(--istaka-g);
+  --tas-y: var(--istaka-y);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .085), rgba(255, 255, 255, .03));
+  border: 1px solid var(--kenar);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: border-color var(--sure-orta) var(--egri), box-shadow var(--sure-orta) var(--egri);
+}
+/* Sıra sende: rafın kenarı vurgu renginde hafifçe parlar */
+.istaka.sirada {
+  border-color: rgba(52, 211, 153, .45);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .35), 0 0 22px rgba(52, 211, 153, .16),
+              inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.istaka-sira { display: flex; gap: var(--istaka-ara); }
+/* Boş yuva: rafa oyulmuş hafif bir çukur */
+.yuva {
+  width: var(--tas-g);
+  height: var(--tas-y);
+  border-radius: 6px;
+  flex: none;
+  background: rgba(0, 0, 0, .16);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35), 0 1px 0 rgba(255, 255, 255, .04);
+}
+.istaka .tas { font-size: calc(var(--tas-y) * .43); border-radius: 7px; }
+.istaka .tas-nokta { width: 5px; height: 5px; margin-top: calc(var(--tas-y) * .07); }
+.istaka .tas-rozet { font-size: 7px; top: -7px; }
+/* Yandan alınan taş: kullanılana ya da geri bırakılana kadar kesikli amber çerçeve ("geçici") */
+.istaka .tas.gecici { outline: 2px dashed rgba(251, 191, 36, .9); outline-offset: 2px; }
+
+/* --- Alt satır: düğmeler ve durum yazısı --- */
+
+.masa-alt {
+  grid-area: alt;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.masa-alt .dugme { min-height: 34px; padding: 0 13px; font-size: 12.5px; }
+.masa-alt .dugme[hidden] { display: none; }
+.masa-alt .dugme.ana { padding: 0 22px; font-size: 13.5px; }
+.masa-alt .dugme.ana:disabled { box-shadow: none; }
+
+/* "Seri diz | Çift diz": tek hap içinde iki düğme */
+.dugme-grubu {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--kenar);
+}
+.dugme-grubu .dugme {
+  min-height: 30px;
+  border: 0;
+  background: transparent;
+  padding: 0 12px;
+}
+.dugme-grubu .dugme + .dugme { border-left: 1px solid var(--kenar); border-radius: 0 999px 999px 0; }
+.dugme-grubu .dugme:first-child { border-radius: 999px 0 0 999px; }
+.dugme-grubu .dugme:hover { background: rgba(255, 255, 255, .08); }
+
+.masa-durum {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--metin-ikincil);
+  white-space: nowrap;
+}
+.durum-yazi { overflow: hidden; text-overflow: ellipsis; }
+.durum-sure { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--metin); }
+.durum-sure:empty { display: none; }
+/* Sıra sende: yazı vurgu renginde, yanında süre halkası; son 10 sn kırmızı ve hafif titrer */
+.durum-halka {
+  display: none;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(var(--halka-renk, var(--vurgu)) calc(var(--oran, 1) * 360deg),
+                             rgba(255, 255, 255, .14) 0);
+  -webkit-mask: radial-gradient(circle, transparent 4px, #000 4.5px);
+  mask: radial-gradient(circle, transparent 4px, #000 4.5px);
+}
+.masa-durum.benim { color: var(--vurgu); }
+.masa-durum.benim .durum-sure { color: var(--vurgu); }
+.masa-durum.benim .durum-halka { display: block; }
+.masa-durum.az-sure { --halka-renk: var(--hata); }
+.masa-durum.benim.az-sure .durum-sure { color: var(--hata); }
+.masa-durum.benim.az-sure .durum-halka { animation: titre 420ms ease-in-out infinite; }
+@keyframes titre {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-1px); }
+  75%      { transform: translateX(1px); }
+}
+
+/* Alçak ekran (telefon yatay): biraz daha sıkışık */
+@media (max-height: 420px) {
+  .masa { gap: 3px 6px; grid-template-columns: 76px minmax(0, 1fr) 76px; }
+  .masa-ust { min-height: 36px; }
+  .rakip-avatar { width: 32px; height: 32px; font-size: 11.5px; }
+  .rakip-isim { font-size: 11.5px; }
+  .orta-panel { padding: 4px 14px 6px; }
+  .istaka { padding: 5px 9px; gap: 3px; }
+}
+/* Dar ekran: düğmeler biraz daha küçük */
+@media (max-width: 720px) {
+  .masa-alt { gap: 5px; }
+  .masa-alt .dugme { padding: 0 11px; font-size: 12px; }
+  .dugme-grubu .dugme { padding: 0 10px; }
+  .masa-alt .dugme.ana { padding: 0 18px; }
+}
 
 /* --- Bekleme odası --- */
 /* Solda masa kodu + masanın etrafında 4 koltuk kartı (sen altta), sağda el sayısı ve "Başlat". */
