@@ -325,6 +325,28 @@ body {
   0%, 100% { opacity: .35; }
   50%      { opacity: 1; }
 }
+/* Okey parıltı dalgası: taşın çevresinden yavaşça büyüyüp sönen ince bir halka (sadece scale ve
+   opacity: ekran kartı çizer, sayfa yeniden hesaplanmaz). 3.6 sn'de bir, dikkat dağıtmayacak kadar hafif. */
+.tas.okey::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1.5px rgba(52, 211, 153, .85), 0 0 8px rgba(52, 211, 153, .5);
+  opacity: 0;
+  pointer-events: none;
+  animation: okey-dalga 3.6s var(--egri) infinite;
+}
+@keyframes okey-dalga {
+  0%       { opacity: 0;   scale: 1; }
+  8%       { opacity: .8;  scale: 1; }
+  45%, 100% { opacity: 0;  scale: 1.32; }
+}
+/* "Hareketi azalt" açıksa okey parıltısı durağan kalır (yanıp sönmez, dalga yok). */
+@media (prefers-reduced-motion: reduce) {
+  .tas.okey::after { animation: none; opacity: .6; }
+  .tas.okey::before { animation: none; display: none; }
+}
 .tas-rozet {
   position: absolute;
   top: -8px;

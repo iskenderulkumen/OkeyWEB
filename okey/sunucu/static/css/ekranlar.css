@@ -609,6 +609,42 @@
   box-shadow: inset 0 -3px 0 var(--tas-kalinlik), 0 14px 26px rgba(0, 0, 0, .55);
 }
 .surukle-hayalet .tas-nokta { width: 5px; height: 5px; }
+/* Taş parmağın altına alınırken kısa bir anda büyür ("scale" ayrı özellik: hayaletin konumunu
+   taşıyan transform'a karışmaz, ikisi üst üste biner). */
+.surukle-hayalet { animation: tas-kaldir var(--sure-kisa) var(--egri); }
+@keyframes tas-kaldir { from { scale: .926; } }
+
+/* --- Animasyonlar (js/animasyon.js) --- */
+
+/* Istakada yeni yerine kayan taş, komşularının üstünden geçsin */
+.tas.kayiyor { z-index: 3; }
+/* Bir yerden başka yere uçan taşın kopyası: sayfanın en üstünde, dokunuşları engellemez.
+   Konumu (left/top) ve boyu js'ten gelir; hareket sadece transform ile yapılır. */
+.ucan-tas {
+  position: fixed;
+  z-index: 45;
+  margin: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+  transition: none;
+  will-change: transform, opacity;
+  box-shadow: inset 0 -3px 0 var(--tas-kalinlik), 0 10px 20px rgba(0, 0, 0, .5);
+}
+.ucan-tas.mini { box-shadow: inset 0 -2px 0 var(--tas-kalinlik), 0 6px 12px rgba(0, 0, 0, .45); }
+.ucan-tas .tas-rozet { display: none; }
+/* Ekranda yığını görünmeyen rakibin attığı taş: ortasından büyüyüp küçülerek söner */
+.ucan-tas.solan { transform-origin: 50% 50%; }
+
+/* Sıra değişiminde avatarın çevresinden yayılan ışık dalgası (js/animasyon.js sira_parlat oynatır) */
+.rakip-avatar::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--vurgu), 0 0 16px var(--vurgu-parilti);
+  opacity: 0;
+  pointer-events: none;
+}
 /* Sürüklenen taşın altındaki yuva / atma alanı */
 .yuva.surukle-hedef { box-shadow: inset 0 0 0 2px rgba(52, 211, 153, .7); background: rgba(52, 211, 153, .12); }
 .atilan.surukle-hedef .atilan-yuva {

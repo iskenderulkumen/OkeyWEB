@@ -18,7 +18,8 @@ const BUYUME = 1.08;   // sürüklenen taş parmağın altında hafifçe büyür
 //   dokunuldu(k)          taşa dokunulup bırakıldı (kaymadan)
 //   basladi(k)            sürükleme başladı
 //   uzerinde(nokta)       sürükleme sürerken parmağın yeri ({x, y}); hedefi vurgulamak için
-//   birakildi(k, nokta)   sürüklenen taş bırakıldı
+//   birakildi(k, nokta, kutu)  sürüklenen taş bırakıldı; kutu = hayaletin bırakıldığı andaki yeri
+//                         (taş oradan yerine kayarak oturabilsin diye)
 //   bitti(k)              sürükleme her türlü bitti (bırakma ya da iptal): vurguları temizle
 // }
 // Dönen: { iptal(), suruklenen() -> kimlik | null }
@@ -55,9 +56,10 @@ export function surukleme_kur(kap, geri) {
   kap.addEventListener("pointerup", (olay) => {
     if (!hareket || olay.pointerId !== hareket.id) return;
     const { k, hayalet } = hareket;
+    const kutu = hayalet?.getBoundingClientRect() ?? null;
     temizle();
     if (hayalet) {
-      geri.birakildi(k, { x: olay.clientX, y: olay.clientY });
+      geri.birakildi(k, { x: olay.clientX, y: olay.clientY }, kutu);
       geri.bitti(k);
     } else {
       geri.dokunuldu(k);
