@@ -90,25 +90,52 @@ function sirala(taslar, okey) {
 }
 
 // Grupları aralarında bir boş yuva bırakarak dizer; bir grup sıraya sığmıyorsa alt sıraya geçer.
-// Kalanlar en sona bitişik konur. 30 yuvaya sığmazsa hepsi boşluksuz arka arkaya dizilir
-// (her taş yine tam bir kez yer alır).
+// Kalanlar en sona konur. 30 yuvaya sığmazsa yavaş yavaş sıkıştırır (bkz. yerlestir_dene ayarları):
+// önce kalanlar alt sıraya atlamaz, sonra kalanlardan önceki boşluk kalkar, sonra sondan başlayarak
+// gruplar arasındaki boşluklar birer birer kalkar. Hiçbiri olmazsa hepsi bitişik dizilir.
+// Her durumda her taş tam bir kez yer alır.
 function yerlestir(grup_listesi, kalanlar) {
+  const denemeler = [
+    { kalan_atlar: true, kalan_boslugu: true, bosluksuz_son: 0 },
+    { kalan_atlar: false, kalan_boslugu: true, bosluksuz_son: 0 },
+  ];
+  for (let b = 0; b < grup_listesi.length; b++) {
+    denemeler.push({ kalan_atlar: false, kalan_boslugu: false, bosluksuz_son: b });
+  }
+  for (const ayar of denemeler) {
+    const yuvalar = yerlestir_dene(grup_listesi, kalanlar, ayar);
+    if (yuvalar) return yuvalar;
+  }
+  return bitisik(grup_listesi, kalanlar);
+}
+
+// Tek bir yerleştirme denemesi; sığmazsa null.
+//   kalan_atlar:   kalanlar bu sıraya sığmıyor ama alt sıraya sığıyorsa alt sıranın başına geçer
+//   kalan_boslugu: son grupla kalanlar arasında boş yuva bırakılır
+//   bosluksuz_son: sondaki kaç grup arası boşluk kaldırılır (o gruplar birbirine yapışır)
+function yerlestir_dene(grup_listesi, kalanlar, ayar) {
   const yuvalar = bos_istaka();
+  const n = grup_listesi.length;
   let imlec = 0;
-  for (const grup of grup_listesi) {
+  for (let i = 0; i < n; i++) {
+    const grup = grup_listesi[i];
     const sirada_kalan = SIRA_UZUNLUGU - (imlec % SIRA_UZUNLUGU);
     if (grup.length > sirada_kalan) imlec += sirada_kalan;   // alt sıranın başına geç
-    if (imlec + grup.length > YUVA_SAYISI) return bitisik(grup_listesi, kalanlar);
+    if (imlec + grup.length > YUVA_SAYISI) return null;
     for (const k of grup) yuvalar[imlec++] = k;
-    imlec++;                                                // gruplar arasında bir boş yuva
+    const bosluk = i === n - 1
+      ? ayar.kalan_boslugu && kalanlar.length > 0
+      : i < n - 1 - ayar.bosluksuz_son;
+    // Grup tam sıra sonunda bittiyse sıra sonu zaten ayırır; boş yuva harcanmaz.
+    if (bosluk && imlec % SIRA_UZUNLUGU !== 0) imlec++;
   }
   // Kalanlar da mümkünse tek sırada dursun: bu sıraya sığmıyor ama alt sıraya sığıyorsa oraya geç.
   const sirada_kalan = SIRA_UZUNLUGU - (imlec % SIRA_UZUNLUGU);
-  const alt_sira_bos = imlec + sirada_kalan + kalanlar.length <= YUVA_SAYISI;
-  if (kalanlar.length > sirada_kalan && kalanlar.length <= SIRA_UZUNLUGU && alt_sira_bos) {
+  const alt_siraya_sigar = imlec + sirada_kalan + kalanlar.length <= YUVA_SAYISI;
+  if (ayar.kalan_atlar && kalanlar.length > sirada_kalan && alt_siraya_sigar) {
     imlec += sirada_kalan;
   }
-  if (imlec + kalanlar.length > YUVA_SAYISI) return bitisik(grup_listesi, kalanlar);
+  if (imlec + kalanlar.length > YUVA_SAYISI) return null;
   for (const k of kalanlar) yuvalar[imlec++] = k;
   return yuvalar;
 }
@@ -201,7 +228,11 @@ function okeyle_tamamla(joker, havuz, okey) {
     for (let j = i + 1; j < havuz.length; j++) {
       const a = havuz[i];
       const b = havuz[j];
-      const denemeler = [[a, joker, b], [a, b, joker], [joker, a, b]];
+      // İki taş her iki sırayla denenir: m13 + m1 -> J m13 m1 (12-13-1), m1 + m12 -> m12 J m1.
+      const denemeler = [
+        [a, joker, b], [a, b, joker], [joker, a, b],
+        [b, joker, a], [b, a, joker], [joker, b, a],
+      ];
       const uyan = denemeler.find((d) => seri_sayilari(d, okey) !== null);
       if (uyan) {
         havuz.splice(j, 1);

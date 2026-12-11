@@ -108,16 +108,15 @@ export function islek_mi(tas, yer_perler, okey) {
 }
 
 // Bir grubun yaklaşık per değeri. per.py'deki sırayla: önce seri denenir (jokerler bulundukları
-// konumun sayısıyla, 12-13-1'deki 1 bir sayılır); seri olmazsa jokersiz taşlar aynı sayıdaysa
-// grup sayılır (sayı x taş adedi). İkisi de değilse ya da 3'ten kısaysa 0.
+// konumun sayısıyla, 12-13-1'deki 1 bir sayılır); seri olmazsa geçerli bir grupsa (aynı sayı,
+// farklı renkler, 3-4 taş) sayı x taş adedi. İkisi de değilse ya da 3'ten kısaysa 0: sunucunun
+// reddedeceği bir grup toplamı şişirmez.
 function grup_degeri(taslar, okey) {
   if (taslar.length < 3) return 0;
   const seri = seri_sayilari(taslar, okey);
   if (seri) return seri.reduce((a, b) => a + b, 0);
-  const gercekler = taslar.map((t) => deger(t, okey)).filter((d) => d !== null);
-  if (gercekler.length === 0) return 0;
-  const sayi = gercekler[0].s;
-  if (gercekler.every((d) => d.s === sayi)) return sayi * taslar.length;
+  const grup = grup_sayilari(taslar, okey);
+  if (grup) return grup.reduce((a, b) => a + b, 0);
   return 0;
 }
 

@@ -115,3 +115,9 @@ test("yaklasik_toplam: grupların toplamı, kısa gruplar 0", () => {
   assert.equal(yaklasik_toplam([], OK), 0);
   assert.equal(yaklasik_toplam([taslar("s8 s8 s8")], OK), 0);   // hepsi joker: geçersiz
 });
+
+test("yaklasik_toplam: sunucunun reddedeceği grup 0 sayılır", () => {
+  assert.equal(yaklasik_toplam([taslar("k9 k9 m9")], OK), 0);          // aynı renk iki kez
+  assert.equal(yaklasik_toplam([taslar("k9 m9 si9 s9 k9")], OK), 0);   // 5 taşlı grup olmaz
+  assert.equal(yaklasik_toplam([taslar("k9 m9 si9 s9")], OK), 36);
+});
