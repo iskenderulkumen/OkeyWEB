@@ -65,16 +65,31 @@ class Masa:
             raise MasaHatasi(f"İsim {ISIM_EN_AZ}-{ISIM_EN_COK} karakter olmalı")
         if not metin_temiz_mi(isim):
             raise MasaHatasi("İsim geçersiz karakter içeriyor")
-        if self.asama != "lobi":
+        if self.asama == "bitti":
+            sira = self._devralinacak_koltuk()
+        elif self.asama != "lobi":
             raise MasaHatasi("Oyun başladı")
-        if None not in self.koltuklar:
+        elif None not in self.koltuklar:
             raise MasaHatasi("Masa dolu")
+        else:
+            sira = self.koltuklar.index(None)
         token = secrets.token_urlsafe(16)
-        self.koltuklar[self.koltuklar.index(None)] = Koltuk(isim=isim, token=token,
-                                                          kopma_zamani=simdi)
+        eski = self.koltuklar[sira]
+        if eski is not None:
+            # Devralma: eski anahtar gecersiz olur (sunucu bagliysa baglantisini kapatir).
+            self.cikarilanlar.append(eski.token)
+        self.koltuklar[sira] = Koltuk(isim=isim, token=token, kopma_zamani=simdi)
         self.surum += 1
         self.son_etkinlik = simdi
         return token
+
+    def _devralinacak_koltuk(self) -> int:
+        # Oyun bitince anahtarini kaybeden yeniden katilabilir: koltuk sirasiyla ilk KOPUK insanin
+        # koltugu verilir (puani ve gecmisi koltukta kalir). Bot koltugu hic verilmez.
+        for sira, koltuk in enumerate(self.koltuklar):
+            if koltuk is not None and not koltuk.bot and not koltuk.bagli:
+                return sira
+        raise MasaHatasi("Oyun başladı")
 
     def koltuk_bul(self, token: str) -> int | None:
         for sira, koltuk in enumerate(self.koltuklar):

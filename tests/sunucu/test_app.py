@@ -374,3 +374,74 @@ def test_sayfalar_ve_statik_dosyalar_onbellege_alinmaz(client):
         cevap = client.get(adres)
         assert cevap.status_code == 200, adres
         assert cevap.headers.get("cache-control") == "no-cache", adres
+
+
+# --- Oyun bitince yeniden katılma ve yeniden bağlanırken çıkarılma ---
+
+def masayi_bitir(masa, tokenlar):
+    # Koltuk 2 ve 3'e bot konur, tek elli oyun bitene kadar saat ilerletilir (hepsi doğrudan masada).
+    from okey.masa.mesajlar import Ayar, Baslat, BotKoy
+    masa.islem(tokenlar[0], BotKoy(tip="bot_koy", koltuk=2), 0.0)
+    masa.islem(tokenlar[0], BotKoy(tip="bot_koy", koltuk=3), 0.0)
+    masa.islem(tokenlar[0], Ayar(tip="ayar", el_sayisi=1), 0.0)
+    masa.islem(tokenlar[0], Baslat(tip="baslat"), 0.0)
+    simdi = 0.0
+    while masa.asama != "bitti":
+        simdi += 31.0
+        masa.zaman_kontrol(simdi)
+    for token in tokenlar:
+        masa.koptu(token, simdi)
+
+
+class KapanisiKaydeden:
+    # Sahte bağlantı: close çağrısını kaydeder (ve istenirse o anda bir şey yapar).
+    def __init__(self, kapaninca=None):
+        self.kodlar = []
+        self.kapaninca = kapaninca
+
+    async def close(self, code=1000, reason=""):
+        self.kodlar.append(code)
+        if self.kapaninca:
+            self.kapaninca()
+
+
+def test_oyun_bitince_http_ile_kopugun_koltugu_devralinir(client, app):
+    acan = masa_ac(client)
+    veli = katil(client, acan["kod"], "Veli")
+    masa = app.state.salon.masalar[acan["kod"]]
+    masayi_bitir(masa, [acan["token"], veli["token"]])
+    with client.websocket_connect(ws_adresi(acan["kod"], acan["token"])) as ws0:
+        assert durum_bekle(ws0)["asama"] == "bitti"
+        # Veli kopuk ama bir şekilde eski bağlantı kaydı kalmış olsun: kapatılmalı.
+        eski = KapanisiKaydeden()
+        app.state.baglantilar[acan["kod"]][veli["token"]] = eski
+        yeni = katil(client, acan["kod"], "Yeni")
+        assert eski.kodlar == [4001]
+        assert veli["token"] not in app.state.baglantilar[acan["kod"]]
+        assert masa.cikarilanlar == []
+        assert durum_bekle(ws0)["koltuklar"][1]["isim"] == "Yeni"
+        with client.websocket_connect(ws_adresi(acan["kod"], yeni["token"])) as ws1:
+            durum = durum_bekle(ws1)
+            assert durum["asama"] == "bitti" and durum["ben"] == 1
+    # Eski anahtarla artık bağlanılamaz.
+    with pytest.raises(WebSocketDisconnect) as hata:
+        with client.websocket_connect(ws_adresi(acan["kod"], veli["token"])) as ws:
+            ws.receive_json()
+    assert hata.value.code == 4404
+
+
+def test_yeniden_baglanirken_cikarilan_temiz_kapanir(client, app, caplog):
+    # Yarış: eski bağlantı kapatılırken (await) oyuncu masadan çıkarıldı. Yeni bağlantı
+    # hata fırlatmadan 4001 ile kapanmalı.
+    from okey.masa.mesajlar import Cikar
+    acan = masa_ac(client)
+    veli = katil(client, acan["kod"], "Veli")
+    masa = app.state.salon.masalar[acan["kod"]]
+    cikar = lambda: masa.islem(acan["token"], Cikar(tip="cikar", koltuk=1), 0.0)
+    app.state.baglantilar[acan["kod"]] = {veli["token"]: KapanisiKaydeden(cikar)}
+    with pytest.raises(WebSocketDisconnect) as hata:
+        with client.websocket_connect(ws_adresi(acan["kod"], veli["token"])) as ws:
+            ws.receive_json()
+    assert hata.value.code == 4001
+    assert veli["token"] not in app.state.baglantilar[acan["kod"]]
+    assert not [k for k in caplog.records if k.levelno >= logging.WARNING]

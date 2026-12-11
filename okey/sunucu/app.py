@@ -135,6 +135,9 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
         except MasaHatasi as e:
             durum = 404 if str(e) == "Masa bulunamadı" else 400
             return JSONResponse({"hata": str(e)}, status_code=durum)
+        # Oyun bitince katılan, kopuk birinin koltuğunu devralmış olabilir: eski anahtarın
+        # (varsa) bağlantısı kapatılır.
+        await cikarilanlari_kapat(masa)
         await yayinla(masa.kod)       # bağlı olanlar yeni koltuğu hemen görsün
         return {"kod": masa.kod, "token": token}
 
@@ -188,6 +191,13 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
                     await eski.close(code=4000)
                 except Exception:
                     pass
+            if masa.koltuk_bul(token) is None:
+                # Eski bağlantı kapanırken (beklerken) oyuncu masadan çıkarıldı: bağlanacak koltuk yok.
+                try:
+                    await ws.close(code=4001, reason="Masadan çıkarıldın")
+                except Exception:
+                    pass                  # çıkaran taraf zaten kapatmış olabilir
+                return
             masa.baglandi(token, saat())
             await yayinla(kod)
             while True:
