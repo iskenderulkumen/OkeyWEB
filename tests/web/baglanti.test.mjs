@@ -119,10 +119,39 @@ test("Baglanti: beklenmedik kopmada artan aralıkla yeniden bağlanır", () => {
   soketler[1].kapan(1006);             // açılamadan yine koptu
   assert.equal(bekleyenler[1].ms, 2000);
   bekleyenler[1].is();
-  soketler[2].ac();                    // bağlandı: sayaç sıfırlanır
+  soketler[2].ac();
   assert.deepEqual(olaylar.at(-1), ["baglanti", "bagli"]);
+  soketler[2].mesaj({ tip: "durum", durum: { surum: 1 } });   // ilk durum geldi: sayaç sıfırlanır
   soketler[2].kapan(1006);
   assert.equal(bekleyenler[2].ms, 1000);
+});
+
+test("Baglanti: açılıp durum gelmeden kapanan bağlantıda bekleme yine uzar", () => {
+  const { baglanti, soketler, bekleyenler } = sahte_ortam();
+  baglanti.baglan("ABCD", "t", kayitci().geri);
+  soketler[0].ac();
+  soketler[0].kapan(1006);
+  assert.equal(bekleyenler[0].ms, 1000);
+  bekleyenler[0].is();
+  soketler[1].ac();                    // açıldı ama hiç durum gelmedi
+  soketler[1].kapan(1006);
+  assert.equal(bekleyenler[1].ms, 2000);
+  bekleyenler[1].is();
+  soketler[2].ac();
+  soketler[2].kapan(1006);
+  assert.equal(bekleyenler[2].ms, 4000);
+});
+
+test("Baglanti: yeni baglan() sürüm süzgecini sıfırlar", () => {
+  const { baglanti, soketler } = sahte_ortam();
+  const { olaylar, geri } = kayitci();
+  baglanti.baglan("AAAA", "t", geri);
+  soketler[0].ac();
+  soketler[0].mesaj({ tip: "durum", durum: { surum: 5 } });
+  baglanti.baglan("BBBB", "u", geri);
+  soketler[1].ac();
+  soketler[1].mesaj({ tip: "durum", durum: { surum: 1 } });
+  assert.deepEqual(olaylar.filter((o) => o[0] === "durum"), [["durum", 5], ["durum", 1]]);
 });
 
 test("Baglanti: kapat() sonrası kopma yeniden bağlanmaz", () => {

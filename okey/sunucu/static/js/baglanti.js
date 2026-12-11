@@ -84,7 +84,7 @@ export class Baglanti {
     this.token = token;
     this.geri = geri;
     this.son_surum = -1;
-    this.deneme = 0;         // art arda başarısız deneme sayısı
+    this.deneme = 0;         // art arda başarısız deneme sayısı (durum gelince sıfırlanır)
     this.bitti = false;      // kapat() çağrıldıysa true: artık yeniden bağlanma yok
     this._soket_ac();
   }
@@ -111,7 +111,8 @@ export class Baglanti {
     // Her olayda "bu hâlâ güncel soket mi?" diye bakılır; eski soketlerin olayları yok sayılır.
     soket.onopen = () => {
       if (soket !== this.soket) return;
-      this.deneme = 0;
+      // Deneme sayacı burada değil, ilk durum gelince sıfırlanır: sunucu kabul edip hemen
+      // kapatıyorsa (açıl-kapan döngüsü) bekleme yine de uzasın.
       this.geri.durum_degisti?.("bagli");
     };
     soket.onmessage = (olay) => {
@@ -132,6 +133,7 @@ export class Baglanti {
     if (mesaj.tip === "durum") {
       if (!yeni_mi(this.son_surum, mesaj.durum.surum)) return;
       this.son_surum = mesaj.durum.surum;
+      this.deneme = 0;       // gerçekten çalışan bir bağlantı: sonraki kopmada bekleme baştan başlar
       this.geri.durum?.(mesaj.durum);
     } else if (mesaj.tip === "hata") {
       this.geri.hata?.(mesaj.mesaj);

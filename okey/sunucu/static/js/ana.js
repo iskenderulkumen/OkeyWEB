@@ -85,11 +85,14 @@ function uyari_goster(metin, dugme_yazisi, tiklaninca) {
     tiklaninca();
   };
   $("uyari").classList.add("gorunur");
+  // Uyarı açıkken arkadaki uygulamaya dokunulamasın, klavyeyle de gidilemesin.
+  $("uygulama").inert = true;
   dugme.focus();
 }
 
 function uyari_kapat() {
   $("uyari").classList.remove("gorunur");
+  $("uygulama").inert = false;
 }
 
 // --- Masaya bağlanma ---
@@ -150,6 +153,17 @@ const ana = ana_ekrani_kur({
   masa_ac: async (isim) => giris_tamam(isim, await masa_ac(isim)),
   katil: async (kod, isim) => giris_tamam(isim, await masaya_katil(kod, isim)),
   yeni_masa: () => history.replaceState(null, "", "/"),
+  // Bağlanırken vazgeçildi: bağlantıyı (ve yeniden denemeleri) bitir, ana sayfada kal.
+  // Kayıtlı anahtar silinmez: aynı linke sonra tekrar girilebilir.
+  vazgec: () => {
+    baglanti.kapat();
+    serit_goster(false);
+    const kod = masa?.kod;
+    masa = null;
+    son_durum = null;
+    history.replaceState(null, "", "/");
+    ana.mod_ayarla("normal", { kod });
+  },
 }, { isim: depo.isim_al(yerel) });
 
 // --- Açılış: adres /m/KOD mu? ---

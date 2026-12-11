@@ -20,7 +20,7 @@ function kod_temizle(metin) {
   return metin.replace(/\s+/g, "").toUpperCase();
 }
 
-// eylemler: { masa_ac(isim), katil(kod, isim), yeni_masa() } -> hepsi Promise döner (ya da hiçbir şey).
+// eylemler: { masa_ac(isim), katil(kod, isim), yeni_masa(), vazgec() } -> hepsi Promise döner (ya da hiçbir şey).
 // Geri dönen nesneyle ana.js kartın halini ve mesajını değiştirir.
 export function ana_ekrani_kur(eylemler, { isim = "" } = {}) {
   const kart = $("ana-kart");
@@ -113,6 +113,14 @@ export function ana_ekrani_kur(eylemler, { isim = "" } = {}) {
     mod_ayarla("normal");
     mesaj_goster("");
     eylemler.yeni_masa?.();
+  });
+
+  // "Masaya bağlanıyor..." sırasında "Vazgeç": bağlanmayı bırakıp ana sayfaya dön
+  // (sunucuya ulaşılamıyorsa kullanıcı bu ekranda takılı kalmasın).
+  $("ana-vazgec").addEventListener("click", () => {
+    mod_ayarla("normal");
+    mesaj_goster("");
+    eylemler.vazgec?.();
   });
 
   return { mod_ayarla, mesaj_goster };
