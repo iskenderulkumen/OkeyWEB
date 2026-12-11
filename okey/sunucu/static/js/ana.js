@@ -188,7 +188,10 @@ function kalici_kapanis(kapanis_kodu) {
   ana_sayfaya_don(mesaj, masa.kod);
 }
 
+// Masadan tamamen çıkılır: açık uyarı/onay kutusu kapanır, oyunun geri sayımı durur.
 function ana_sayfaya_don(mesaj, kod) {
+  if ($("uyari").classList.contains("gorunur")) uyari_kapat();
+  oyun.durdur();
   paneller.sifirla();
   masa = null;
   son_durum = null;
@@ -263,7 +266,15 @@ function baslangic() {
     ana.mod_ayarla("normal");
     return;
   }
-  const kod = decodeURIComponent(eslesme[1]).trim().toUpperCase();
+  // Bozuk bir adres (ör. "/m/%E0") çözülemezse hata vermek yerine normal ana sayfa açılır.
+  let kod;
+  try {
+    kod = decodeURIComponent(eslesme[1]).trim().toUpperCase();
+  } catch {
+    history.replaceState(null, "", "/");
+    ana.mod_ayarla("normal");
+    return;
+  }
   const token = depo.anahtar_al(yerel, kod);
   if (token) {
     // Bu tarayıcıda bu masanın anahtarı var: isim sormadan doğrudan bağlan.

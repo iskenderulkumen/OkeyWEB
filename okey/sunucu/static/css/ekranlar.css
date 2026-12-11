@@ -789,12 +789,15 @@
   .orta-panel { padding: 4px 14px 6px; }
   .istaka { padding: 5px 9px; gap: 3px; }
 }
-/* Dar ekran: düğmeler biraz daha küçük */
+/* Dar ekran: düğmeler biraz daha küçük. Durum yazısına yer kalsın: en uzun yazı
+   ("yandan aldığını kullan ya da geri bırak", yanında "Geri bırak" düğmesi de varken) 667 px'te
+   2 satıra sığar. */
 @media (max-width: 720px) {
-  .masa-alt { gap: 5px; }
-  .masa-alt .dugme { padding: 0 11px; font-size: 12px; }
-  .dugme-grubu .dugme { padding: 0 10px; }
-  .masa-alt .dugme.ana { padding: 0 18px; }
+  .masa-alt { gap: 4px; }
+  .masa-alt .dugme { padding: 0 9px; font-size: 12px; }
+  .dugme-grubu .dugme { padding: 0 8px; }
+  .masa-alt .dugme.ana { padding: 0 14px; }
+  .masa-durum { font-size: 11px; gap: 5px; }
 }
 
 /* --- Bekleme odası --- */

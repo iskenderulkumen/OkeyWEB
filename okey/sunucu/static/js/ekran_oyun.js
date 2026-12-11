@@ -776,6 +776,13 @@ export function oyun_ekrani_kur(yardim) {
     if ($("durum-sure").textContent !== sure_yazisi) $("durum-sure").textContent = sure_yazisi;
   }
 
+  // Masadan tamamen çıkılınca (ana sayfaya dönüş) geri sayım durur, saniye yazısı silinir.
+  function durdur() {
+    clearInterval(sayac);
+    sayac = null;
+    sayac_temizle();
+  }
+
   function sayac_temizle() {
     for (const kart of Object.values(rakip_kartlari)) kart.classList.remove("az-sure");
     $("masa-durum").classList.remove("az-sure");
@@ -953,5 +960,5 @@ export function oyun_ekrani_kur(yardim) {
     return { kutu: rakip_avatari(son_durum, koltuk).getBoundingClientRect(), yon };
   }
 
-  return { ciz, hata_geldi, balon_yeri };
+  return { ciz, hata_geldi, balon_yeri, durdur };
 }

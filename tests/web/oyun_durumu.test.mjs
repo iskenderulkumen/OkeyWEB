@@ -113,7 +113,7 @@ test("durum_yazisi: sıra bende, atma aşaması", () => {
 
 test("durum_yazisi: yandan aldığım taş bekliyorsa onu kullanmam ya da geri bırakmam söylenir", () => {
   const d = durum({ el: { asama: "at", yandan_alinan: 12 } });
-  assert.equal(durum_yazisi(d), "Sıra sende - yandan aldığın taşı kullan ya da geri bırak");
+  assert.equal(durum_yazisi(d), "Sıra sende - yandan aldığını kullan ya da geri bırak");
 });
 
 test("durum_yazisi: sıra başka bir insanda", () => {

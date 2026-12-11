@@ -78,7 +78,7 @@ export function durum_yazisi(durum) {
     if (el.asama === "cek") return "Sıra sende - taş çek";
     // Yandan aldığım taş bekliyorken atamam: ya onunla açarım/işlerim ya geri bırakırım.
     if (el.yandan_alinan !== null && el.yandan_alinan !== undefined) {
-      return "Sıra sende - yandan aldığın taşı kullan ya da geri bırak";
+      return "Sıra sende - yandan aldığını kullan ya da geri bırak";
     }
     return "Sıra sende - taş at";
   }
