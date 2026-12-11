@@ -25,11 +25,25 @@ const CEZA_YAZILARI = {
   yandan_acis: "Yandan açış",
 };
 
+// Mesaj benim mi? Koltuk yetmez: bekleme odasında çıkarılan birinin koltuğuna sonradan ben
+// oturmuş olabilirim. Koltuk da isim de tutmalı.
+export function benim_mi(mesaj, ben, koltuklar) {
+  return mesaj.koltuk === ben && mesaj.isim === koltuklar?.[ben]?.isim;
+}
+
 // Son okunandan sonra gelen, başkalarının yazdığı mesaj sayısı (kendi mesajım okunmamış sayılmaz).
 // son_okunan_id null ise (bu masada hiç okunmadı) bütün mesajlar yenidir.
-export function okunmamis_sayisi(sohbet, son_okunan_id, ben) {
+export function okunmamis_sayisi(sohbet, son_okunan_id, ben, koltuklar) {
   const sinir = son_okunan_id ?? 0;
-  return (sohbet ?? []).filter((m) => m.id > sinir && m.koltuk !== ben).length;
+  return (sohbet ?? []).filter((m) => m.id > sinir && !benim_mi(m, ben, koltuklar)).length;
+}
+
+// Kayıtlı "son okunan" id hâlâ anlamlı mı? Sohbetteki en büyük id'den büyükse kayıt eski bir
+// masadan kalmıştır (ör. aynı kodla yeni açılmış masa): yokmuş gibi (null) sayılır.
+export function okunan_gecerli(son_okunan_id, sohbet) {
+  if (son_okunan_id === null || son_okunan_id === undefined) return null;
+  const en_buyuk = (sohbet ?? []).reduce((en, m) => Math.max(en, m.id), 0);
+  return son_okunan_id > en_buyuk ? null : son_okunan_id;
 }
 
 // Koltuğun tablodaki adı: kendi koltuğum "Sen", boş koltuk boş metin.
@@ -139,8 +153,20 @@ export function paneller_kur(yardim) {
     acik = null;
     $("panel-perde").classList.remove("acik");
     if (!$("uyari").classList.contains("gorunur")) $("uygulama").inert = false;
-    if (odak) acan?.focus();
+    if (odak) odagi_geri_ver();
     acan = null;
+  }
+
+  // Odak paneli açan düğmeye döner. O düğme artık görünmeyen bir ekrandaysa (ör. panel açıkken
+  // oyun başladı) şimdiki ekranın sohbet düğmesine gider.
+  function odagi_geri_ver() {
+    const ekran = acan?.closest(".ekran");
+    if (acan?.isConnected && !(ekran && (ekran.inert || !ekran.classList.contains("etkin")))) {
+      acan.focus();
+      return;
+    }
+    const simdiki = document.querySelector(".ekran.etkin");
+    simdiki?.querySelector("#oyun-sohbet, #lobi-sohbet")?.focus();
   }
 
   for (const panel of document.querySelectorAll(".yan-panel")) {
@@ -220,7 +246,7 @@ export function paneller_kur(yardim) {
   }
 
   function noktayi_ciz(d) {
-    const sayi = okunmamis_sayisi(d.sohbet, son_okunan, d.ben);
+    const sayi = okunmamis_sayisi(d.sohbet, son_okunan, d.ben, d.koltuklar);
     for (const id of ["oyun-sohbet", "lobi-sohbet"]) {
       const dugme = $(id);
       dugme.classList.toggle("okunmamis", sayi > 0);
@@ -235,18 +261,37 @@ export function paneller_kur(yardim) {
     if (acik?.id === "puan-paneli") puanlari_ciz(d);
   }
 
-  let son_sohbet_imzasi = "";
+  // Listede çizili mesajlar: id -> satır. Her durumda bütün liste yeniden kurulmaz: sadece yeni
+  // mesajlar sona eklenir, sunucunun listesinden düşen eskiler silinir. Böylece ekran okuyucu
+  // (aria-live) sadece yeni mesajı okur.
+  const cizili = new Map();
   function sohbeti_ciz(d) {
     const sohbet = d.sohbet ?? [];
-    const imza = d.ben + ":" + sohbet.map((m) => m.id).join(",");
-    if (imza === son_sohbet_imzasi) return;   // yeni mesaj yok: liste ve kaydırma olduğu gibi kalır
-    son_sohbet_imzasi = imza;
     const liste = $("sohbet-liste");
     const dipte = liste.scrollHeight - liste.scrollTop - liste.clientHeight < 40;
-    liste.replaceChildren(...sohbet.map((m) => mesaj_ogesi(m, d.ben)));
+    const simdiki = new Set(sohbet.map((m) => m.id));
+    for (const [id, satir] of cizili) {
+      if (!simdiki.has(id)) {
+        satir.remove();
+        cizili.delete(id);
+      }
+    }
+    const yeniler = sohbet.filter((m) => !cizili.has(m.id));
+    for (const m of yeniler) {
+      const satir = mesaj_ogesi(m, benim_mi(m, d.ben, d.koltuklar));
+      cizili.set(m.id, satir);
+      liste.append(satir);   // id'ler hep artar: yeni mesaj hep sona gelir
+    }
     $("sohbet-paneli").classList.toggle("bos", sohbet.length === 0);
-    // Okurken yukarı kaydırılmışsa yeni mesaj yeri bozmaz; dipteyse en yeni mesaj görünür.
-    if (dipte || sohbet.at(-1)?.koltuk === d.ben) liste.scrollTop = liste.scrollHeight;
+    // Okurken yukarı kaydırılmışsa yeni mesaj yeri bozmaz; dipteyse ya da kendi mesajımsa en yenisi görünür.
+    if (yeniler.length && (dipte || benim_mi(yeniler.at(-1), d.ben, d.koltuklar))) {
+      liste.scrollTop = liste.scrollHeight;
+    }
+  }
+
+  function listeyi_bosalt() {
+    cizili.clear();
+    $("sohbet-liste").replaceChildren();
   }
 
   function puanlari_ciz(d) {
@@ -324,8 +369,9 @@ export function paneller_kur(yardim) {
       son_okunan = depo.okunan_al(yardim.depo, d.kod);
       gosterilen = new Set();
       onceki = null;
-      son_sohbet_imzasi = "";
+      listeyi_bosalt();
     }
+    son_okunan = okunan_gecerli(son_okunan, d.sohbet);
     // (Yeniden) bağlandıktan sonraki ilk durum: o an var olan tepkiler eski sayılır.
     if (onceki === null) esik = Math.max(esik, en_buyuk_id(d));
     son_durum = d;
@@ -368,13 +414,13 @@ function tepki_dugmelerini_kur(kap, basinca) {
 }
 
 // Bir sohbet satırı: isim (kendi mesajımda "Sen") ve metin. Kullanıcı metni sadece textContent ile.
-function mesaj_ogesi(mesaj, ben) {
+function mesaj_ogesi(mesaj, benim) {
   const li = document.createElement("li");
   li.className = "sohbet-mesaj";
-  li.classList.toggle("benim", mesaj.koltuk === ben);
+  li.classList.toggle("benim", benim);
   const isim = document.createElement("span");
   isim.className = "sohbet-isim";
-  isim.textContent = mesaj.koltuk === ben ? "Sen" : mesaj.isim;
+  isim.textContent = benim ? "Sen" : mesaj.isim;
   const metin = document.createElement("span");
   metin.className = "sohbet-metin";
   metin.textContent = mesaj.metin;

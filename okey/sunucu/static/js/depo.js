@@ -98,3 +98,8 @@ export function okunan_al(depo, kod) {
 export function okunan_kaydet(depo, kod, id) {
   guvenli_yaz(depo, okunan_adi(kod), String(id));
 }
+
+// Masa anahtarı geçersiz olunca (çıkarıldın / masa yok) o masanın okunan kaydı da silinir.
+export function okunan_sil(depo, kod) {
+  depo.removeItem(okunan_adi(kod));
+}

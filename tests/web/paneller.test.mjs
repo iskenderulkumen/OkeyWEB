@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  okunmamis_sayisi, puan_tablosu, ceza_yazisi, sohbet_metni, yeni_balonlar, TEPKILER,
+  okunmamis_sayisi, puan_tablosu, ceza_yazisi, sohbet_metni, yeni_balonlar, TEPKILER, benim_mi, okunan_gecerli,
 } from "../../okey/sunucu/static/js/paneller.js";
 
 const insan = (isim) => ({ isim, bot: false, bagli: true, bot_devrede: false });
@@ -16,20 +16,45 @@ const mesaj = (id, koltuk, metin = "selam") => ({ id, koltuk, isim: KOLTUKLAR[ko
 
 test("okunmamis_sayisi: son okunandan sonra gelen başkalarının mesajları sayılır", () => {
   const sohbet = [mesaj(1, 2), mesaj(4, 0), mesaj(7, 2), mesaj(9, 2)];
-  assert.equal(okunmamis_sayisi(sohbet, 4, 0), 2);
-  assert.equal(okunmamis_sayisi(sohbet, 9, 0), 0);
+  assert.equal(okunmamis_sayisi(sohbet, 4, 0, KOLTUKLAR), 2);
+  assert.equal(okunmamis_sayisi(sohbet, 9, 0, KOLTUKLAR), 0);
 });
 
 test("okunmamis_sayisi: kendi mesajlarım hiç okunmamış sayılmaz", () => {
   const sohbet = [mesaj(3, 0), mesaj(5, 0), mesaj(6, 2)];
-  assert.equal(okunmamis_sayisi(sohbet, 0, 0), 1);
-  assert.equal(okunmamis_sayisi(sohbet, 0, 2), 2);
+  assert.equal(okunmamis_sayisi(sohbet, 0, 0, KOLTUKLAR), 1);
+  assert.equal(okunmamis_sayisi(sohbet, 0, 2, KOLTUKLAR), 2);
 });
 
 test("okunmamis_sayisi: hiç okunmamışsa (null) hepsi; boş ya da eksik sohbet 0", () => {
-  assert.equal(okunmamis_sayisi([mesaj(1, 2), mesaj(2, 2)], null, 0), 2);
-  assert.equal(okunmamis_sayisi([], 5, 0), 0);
-  assert.equal(okunmamis_sayisi(undefined, 5, 0), 0);
+  assert.equal(okunmamis_sayisi([mesaj(1, 2), mesaj(2, 2)], null, 0, KOLTUKLAR), 2);
+  assert.equal(okunmamis_sayisi([], 5, 0, KOLTUKLAR), 0);
+  assert.equal(okunmamis_sayisi(undefined, 5, 0, KOLTUKLAR), 0);
+});
+
+test("okunmamis_sayisi: koltuktan çıkarılan eski oyuncunun mesajı benim sayılmaz", () => {
+  // Koltuk 0'da önce "Veli" oturuyordu, çıkarıldı; şimdi orada Ali (ben) var.
+  const sohbet = [{ id: 2, koltuk: 0, isim: "Veli", metin: "selam" }, mesaj(3, 0)];
+  assert.equal(okunmamis_sayisi(sohbet, 0, 0, KOLTUKLAR), 1);
+});
+
+// --- benim_mi ---
+
+test("benim_mi: koltuk ve isim ikisi de tutmalı", () => {
+  assert.equal(benim_mi(mesaj(1, 0), 0, KOLTUKLAR), true);
+  assert.equal(benim_mi({ id: 2, koltuk: 0, isim: "Veli", metin: "x" }, 0, KOLTUKLAR), false);
+  assert.equal(benim_mi(mesaj(3, 2), 0, KOLTUKLAR), false);
+});
+
+// --- okunan_gecerli ---
+
+test("okunan_gecerli: kayıtlı id sohbetteki en büyük id'den büyükse geçersiz (null)", () => {
+  const sohbet = [mesaj(4, 2), mesaj(7, 2)];
+  assert.equal(okunan_gecerli(7, sohbet), 7);
+  assert.equal(okunan_gecerli(5, sohbet), 5);
+  assert.equal(okunan_gecerli(12, sohbet), null);
+  assert.equal(okunan_gecerli(3, []), null);
+  assert.equal(okunan_gecerli(null, sohbet), null);
 });
 
 // --- puan_tablosu ---

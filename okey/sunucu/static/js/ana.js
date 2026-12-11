@@ -96,15 +96,19 @@ function uyari_goster(metin, dugme_yazisi, tiklaninca, { vazgec_var = false, teh
   $("uyari").dataset.vazgecilir = vazgec_var ? "evet" : "";
   $("uyari").dataset.onay = "";
   $("uyari").classList.add("gorunur");
-  // Uyarı açıkken arkadaki uygulamaya dokunulamasın, klavyeyle de gidilemesin.
+  // Uyarı açıkken arkadaki uygulamaya (ve açık yan panele) dokunulamasın, klavyeyle de gidilemesin.
   $("uygulama").inert = true;
+  document.querySelectorAll(".yan-panel.acik").forEach((panel) => { panel.inert = true; });
   // Onay sorarken odak "Vazgeç"te durur: yanlışlıkla Enter'a basmak kimseyi çıkarmasın.
   (vazgec_var ? $("uyari-vazgec") : dugme).focus();
 }
 
+// Yan panel açıksa uygulama inert kalır (panel kapanınca açılır); panel yeniden kullanılabilir olur.
 function uyari_kapat() {
   $("uyari").classList.remove("gorunur");
-  $("uygulama").inert = false;
+  const acik_panel = document.querySelector(".yan-panel.acik");
+  if (acik_panel) acik_panel.inert = false;
+  $("uygulama").inert = Boolean(acik_panel);
 }
 
 // "Emin misin?" kutusu: evet_yazisi düğmesine basılırsa evet_ise çalışır, "Vazgeç" kapatır.
@@ -179,6 +183,7 @@ function kalici_kapanis(kapanis_kodu) {
   }
   // 4404 (masa ya da anahtar geçersiz) ve 4001 (çıkarıldın): anahtar artık işe yaramaz.
   depo.anahtar_sil(yerel, masa.kod);
+  depo.okunan_sil(yerel, masa.kod);
   const mesaj = kapanis_kodu === 4001 ? "Masadan çıkarıldın" : "Masa bulunamadı, yeni masa açabilirsin";
   ana_sayfaya_don(mesaj, masa.kod);
 }

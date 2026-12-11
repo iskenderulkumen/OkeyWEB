@@ -1175,7 +1175,7 @@
   position: fixed;
   top: max(8px, env(safe-area-inset-top));
   left: 50%;
-  z-index: 38;              /* açık yan panelin de üstünde */
+  z-index: 48;              /* açık yan panelin de üstünde */
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1203,7 +1203,7 @@
   position: fixed;
   top: max(10px, env(safe-area-inset-top));
   left: 50%;
-  z-index: 39;              /* açık yan panelin de üstünde */
+  z-index: 48;              /* açık yan panelin de üstünde (DOM'da şeritten sonra: onun da üstünde) */
   max-width: min(90vw, 460px);
   padding: 9px 16px;
   border-radius: 12px;
@@ -1234,7 +1234,7 @@
 .uyari {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 49;              /* yan panelin, şeridin ve bildirimin üstünde; "yan çevir" (50) altında */
   display: grid;
   place-items: center;
   padding: 16px;
@@ -1330,10 +1330,12 @@
 .lobi-paylasim .lobi-sohbet { width: 32px; height: 32px; min-height: 32px; }
 
 /* Panelin arkasındaki karartma: dokununca panel kapanır */
+/* Katman sırası: uçan taş (45) ve sürükleme hayaleti (40) < perde (46) < panel (47)
+   < şerit/bildirim (48) < uyarı (49) < "yan çevir" (50). */
 .panel-perde {
   position: fixed;
   inset: 0;
-  z-index: 36;
+  z-index: 46;
   background: rgba(6, 7, 18, .45);
   opacity: 0;
   visibility: hidden;
@@ -1347,7 +1349,7 @@
   position: fixed;
   top: var(--gorunur-ust, 0px);
   right: 0;
-  z-index: 37;
+  z-index: 47;
   width: min(340px, 88vw);
   height: var(--gorunur-y, 100dvh);
   display: flex;
