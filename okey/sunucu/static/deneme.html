@@ -144,7 +144,7 @@ $("katil").onclick = () => {
 // --- WebSocket ---
 function baglan(k, t) {
   kod = k; token = t;
-  history.replaceState(null, "", "/m/" + k);
+  history.replaceState(null, "", "/deneme?kod=" + k);
   $("giris").hidden = true; $("oyun").hidden = false;
   $("adres").textContent = location.href;
   const protokol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -164,13 +164,14 @@ function baglan(k, t) {
   };
   ws.onclose = (o) => {
     $("baglanti").textContent = "kapandı (" + o.code + ")";
-    if (o.code === 4404) {
-      // Kayıtlı anahtar artık geçersiz: sil, giriş formunu geri getir.
+    if (o.code === 4404 || o.code === 4001) {
+      // Kayıtlı anahtar artık geçersiz (4001: masadan çıkarıldın): sil, giriş formunu geri getir.
       localStorage.removeItem("okey_" + kod);
       $("oyun").hidden = true; $("giris").hidden = false;
       $("kod").value = kod;
-      $("girisHata").textContent = "Masa ya da anahtar geçersiz. Yeniden katıl.";
-      history.replaceState(null, "", "/");
+      $("girisHata").textContent = o.code === 4001 ? "Masadan çıkarıldın."
+        : "Masa ya da anahtar geçersiz. Yeniden katıl.";
+      history.replaceState(null, "", "/deneme");
       ws = null; durum = null; sonSurum = -1;
     }
   };
@@ -313,8 +314,10 @@ TEPKILER.forEach((t) => {
   $("tepkiDugmeleri").appendChild(b);
 });
 
-// /m/KOD adresi açıldıysa ve anahtar kayıtlıysa otomatik bağlan.
-const yolKodu = location.pathname.startsWith("/m/") ? location.pathname.slice(3).toUpperCase() : null;
+// /deneme?kod=KOD (ya da eski /m/KOD) adresi açıldıysa ve anahtar kayıtlıysa otomatik bağlan.
+const sorguKodu = new URLSearchParams(location.search).get("kod");
+const yolKodu = sorguKodu ? sorguKodu.toUpperCase()
+  : location.pathname.startsWith("/m/") ? location.pathname.slice(3).toUpperCase() : null;
 if (yolKodu) {
   $("kod").value = yolKodu;
   const kayitli = localStorage.getItem("okey_" + yolKodu);

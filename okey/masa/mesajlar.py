@@ -13,8 +13,8 @@ class MesajHatasi(Exception):
     """Gelen mesaj okunamadi ya da gecersiz; metin oyuncuya gosterilir."""
 
 
-# Koltuk 1-3 arasi (0 yonetici); StrictInt: "2" gibi metinler kabul edilmez.
-Koltuk = Annotated[StrictInt, Field(ge=1, le=3)]
+# Koltuk 0-3 arasi; StrictInt: "2" gibi metinler kabul edilmez.
+Koltuk = Annotated[StrictInt, Field(ge=0, le=3)]
 
 
 class BotKoy(BaseModel):
@@ -24,6 +24,12 @@ class BotKoy(BaseModel):
 
 class BotKaldir(BaseModel):
     tip: Literal["bot_kaldir"]
+    koltuk: Koltuk
+
+
+class Cikar(BaseModel):
+    # Yonetici bu koltuktaki insan oyuncuyu lobide masadan cikarir.
+    tip: Literal["cikar"]
     koltuk: Koltuk
 
 
@@ -38,6 +44,10 @@ class Baslat(BaseModel):
 
 class SonrakiEl(BaseModel):
     tip: Literal["sonraki_el"]
+
+
+class TekrarOyna(BaseModel):
+    tip: Literal["tekrar_oyna"]
 
 
 class Sohbet(BaseModel):
@@ -86,7 +96,7 @@ class Hamle(BaseModel):
 
 # "tip" alanina bakarak dogru modeli secen birlesik tur.
 Mesaj = Annotated[
-    Union[BotKoy, BotKaldir, Ayar, Baslat, SonrakiEl, Sohbet, Tepki, Hamle],
+    Union[BotKoy, BotKaldir, Cikar, Ayar, Baslat, SonrakiEl, TekrarOyna, Sohbet, Tepki, Hamle],
     Field(discriminator="tip"),
 ]
 _MESAJ_DOGRULAYICI = TypeAdapter(Mesaj)

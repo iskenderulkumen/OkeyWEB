@@ -8,8 +8,11 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Callable
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from okey.kurallar.el import HamleHatasi
@@ -17,7 +20,9 @@ from okey.masa.masa import MasaHatasi
 from okey.masa.mesajlar import MesajHatasi, mesaj_coz
 from okey.masa.salon import Salon
 
-DENEME_SAYFASI = Path(__file__).parent / "static" / "deneme.html"
+STATIK = Path(__file__).parent / "static"
+ANA_SAYFA = STATIK / "index.html"          # yeni ekran
+DENEME_SAYFASI = STATIK / "deneme.html"    # eski geliştirme sayfası
 log = logging.getLogger(__name__)
 
 
@@ -50,6 +55,21 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
                 # Ölü bağlantı: sadece kaydet. Kaydı, o bağlantının kendi işleyicisi
                 # kapanırken siler (ve oyuncuyu "kopuk" yapar).
                 log.warning("Gönderilemedi: masa %s", kod, exc_info=True)
+
+    async def cikarilanlari_kapat(masa) -> None:
+        # Masadan çıkarılanların bağlantısını 4001 ile kapatır.
+        # Kayıtlar kapatmadan ÖNCE (arada hiç beklemeden) silinir: böylece o bağlantıların
+        # kendi "finally"si artık kayıtlı olmadığını görür ve "koptu" çağırmaz.
+        kayitlar = baglantilar.get(masa.kod, {})
+        kapanacaklar = [kayitlar.pop(token, None) for token in masa.cikarilanlar]
+        masa.cikarilanlar.clear()
+        for ws in kapanacaklar:
+            if ws is None:
+                continue                  # oyuncu zaten bağlı değildi
+            try:
+                await ws.close(code=4001, reason="Masadan çıkarıldın")
+            except Exception:
+                pass                      # bağlantı zaten kapanmış olabilir
 
     async def tik() -> None:
         # Tek tık: her masada süreleri işlet, değişen masaları yayınla, boş masaları sil.
@@ -88,6 +108,15 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
     app.state.baglantilar = baglantilar
 
     # --- HTTP ---
+
+    @app.exception_handler(RequestValidationError)
+    async def dogrulama_hatasi(request: Request, hata: RequestValidationError):
+        # Gövde (isim) eksik, yanlış türde ya da JSON bozuksa İngilizce 422 yerine Türkçe 400.
+        # Gövde dışındaki doğrulama hataları FastAPI'nin varsayılan cevabıyla döner.
+        if all(e["loc"] and e["loc"][0] == "body" for e in hata.errors()):
+            return JSONResponse({"hata": "İsim gerekli"}, status_code=400)
+        return await request_validation_exception_handler(request, hata)
+
     # Uçlar "async def": masa durumuna sadece olay döngüsünden dokunulur (ayrı iş parçacığı yok).
 
     @app.post("/api/masa")
@@ -106,16 +135,38 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
         except MasaHatasi as e:
             durum = 404 if str(e) == "Masa bulunamadı" else 400
             return JSONResponse({"hata": str(e)}, status_code=durum)
+        # Oyun bitince katılan, kopuk birinin koltuğunu devralmış olabilir: eski anahtarın
+        # (varsa) bağlantısı kapatılır.
+        await cikarilanlari_kapat(masa)
         await yayinla(masa.kod)       # bağlı olanlar yeni koltuğu hemen görsün
         return {"kod": masa.kod, "token": token}
 
     @app.get("/")
     def ana_sayfa():
-        return FileResponse(DENEME_SAYFASI)
+        return FileResponse(ANA_SAYFA)
 
     @app.get("/m/{kod}")
     def masa_sayfasi(kod: str):
+        # Kodu sayfanın kendisi adresten okur; sunucu her kod için aynı sayfayı verir.
+        return FileResponse(ANA_SAYFA)
+
+    @app.get("/deneme")
+    def deneme_sayfasi():
         return FileResponse(DENEME_SAYFASI)
+
+    # CSS ve JS dosyaları: /static/... adresi static/ klasöründen okunur.
+    app.mount("/static", StaticFiles(directory=STATIK), name="static")
+
+    # Sayfalar ve statik dosyalar "no-cache" ile gider: tarayıcı dosyayı saklayabilir ama her
+    # kullanımdan önce sunucuya "değişti mi?" diye sorar. Böylece güncellemeden sonra eski JS/CSS
+    # çalışmaz; değişmeyen dosya için sunucu sadece kısa bir "304 değişmedi" cevabı verir.
+    @app.middleware("http")
+    async def onbellek_basligi(request: Request, call_next):
+        cevap = await call_next(request)
+        yol = request.url.path
+        if yol.startswith("/static/") or yol in ("/", "/deneme") or yol.startswith("/m/"):
+            cevap.headers["Cache-Control"] = "no-cache"
+        return cevap
 
     # --- WebSocket ---
 
@@ -140,11 +191,22 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
                     await eski.close(code=4000)
                 except Exception:
                     pass
+            if masa.koltuk_bul(token) is None:
+                # Eski bağlantı kapanırken (beklerken) oyuncu masadan çıkarıldı: bağlanacak koltuk yok.
+                try:
+                    await ws.close(code=4001, reason="Masadan çıkarıldın")
+                except Exception:
+                    pass                  # çıkaran taraf zaten kapatmış olabilir
+                return
             masa.baglandi(token, saat())
             await yayinla(kod)
             while True:
                 gelen = await ws.receive()
                 if gelen["type"] == "websocket.disconnect":
+                    break
+                if baglantilar.get(kod, {}).get(token) is not ws:
+                    # Bu bağlantı artık geçerli değil (çıkarıldı ya da yerine yenisi geldi)
+                    # ve sunucu onu kapattı: geç gelen mesajı işleme, çık.
                     break
                 ham = gelen.get("text")
                 if ham is None:
@@ -160,6 +222,7 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
                     log.exception("Beklenmeyen hata")
                     await ws.send_json({"tip": "hata", "mesaj": "Sunucu hatası"})
                     continue
+                await cikarilanlari_kapat(masa)
                 await yayinla(kod)
         except WebSocketDisconnect:
             pass
@@ -168,7 +231,8 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
             # Yeni bir bağlantı bizim yerimizi aldıysa oyuncu aslında bağlı.
             if baglantilar.get(kod, {}).get(token) is ws:
                 del baglantilar[kod][token]
-                if salon.masalar.get(kod) is masa:
+                # Çıkarılan oyuncunun anahtarı artık masada yok: ona "koptu" denmez.
+                if salon.masalar.get(kod) is masa and masa.koltuk_bul(token) is not None:
                     masa.koptu(token, saat())
                     await yayinla(kod)
 

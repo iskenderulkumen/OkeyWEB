@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<!-- OkeyWEB tek sayfa: ana sayfa, bekleme odası ve oyun aynı sayfada üç bölüm olarak durur;
+     js/ana.js masanın aşamasına göre birini gösterir. Bütün adresler "/static/..." ile başlar
+     ki sayfa /m/KOD adresinden açıldığında da dosyalar bulunsun. -->
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c1d">
+<title>OkeyWEB</title>
+<link rel="stylesheet" href="/static/css/tema.css">
+<link rel="stylesheet" href="/static/css/ekranlar.css">
+<script type="module" src="/static/js/ana.js"></script>
+</head>
+<body>
+<div class="gece-zemin" aria-hidden="true"></div>
+
+<main id="uygulama">
+
+  <!-- 1) Ana sayfa: isim + "Masa aç" ya da kod + "Katıl" -->
+  <section id="ana" class="ekran etkin" aria-label="Ana sayfa">
+    <div class="ana-icerik">
+
+      <div class="ana-vitrin">
+        <div class="ana-taslar" id="ana-taslar" aria-hidden="true"></div>
+        <h1 class="logo"><span class="logo-okey">Okey</span><span class="logo-web">WEB</span></h1>
+        <p class="ana-slogan">Arkadaşlarınla 101 Okey</p>
+      </div>
+
+      <div class="ana-kart panel" id="ana-kart">
+
+        <!-- Davetle (/m/KOD) gelindiyse kartın başında masa kodu görünür -->
+        <div class="ana-davet">
+          <span class="etiket">Masaya katıl</span>
+          <span class="kod-cipi" id="ana-davet-kod"></span>
+        </div>
+
+        <form class="ana-form" id="ana-form" novalidate>
+          <label class="etiket" for="ana-isim">İsmin</label>
+          <input class="kutu" id="ana-isim" name="isim" maxlength="16" autocomplete="nickname"
+                 placeholder="İsmini yaz" spellcheck="false">
+
+          <button class="dugme ana ana-ac" id="ana-ac" type="submit">Masa aç</button>
+          <button class="dugme ana ana-davet-katil" id="ana-davet-katil" type="button">Katıl</button>
+
+          <div class="ana-ayrac"><span>ya da kodla katıl</span></div>
+
+          <div class="ana-kod-satiri">
+            <input class="kutu ana-kod" id="ana-kod" name="kod" maxlength="4" autocomplete="off"
+                   autocapitalize="characters" spellcheck="false" placeholder="KOD" aria-label="Masa kodu">
+            <button class="dugme ikinci" id="ana-katil" type="button">Katıl</button>
+          </div>
+
+          <button class="dugme hayalet ana-yeni" id="ana-yeni" type="button">Yeni masa aç</button>
+        </form>
+
+        <div class="ana-baglaniyor">
+          <div class="ana-baglaniyor-satir"><span class="donen"></span><span>Masaya bağlanıyor...</span></div>
+          <button class="dugme hayalet" id="ana-vazgec" type="button">Vazgeç</button>
+        </div>
+
+        <p class="ana-mesaj" id="ana-mesaj" role="status" aria-live="polite"></p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- 2) Bekleme odası: solda masa kodu + masanın etrafında 4 koltuk, sağda el sayısı ve "Başlat".
+       Koltuk kartlarını ve el sayısı seçicinin içini js/ekran_lobi.js kurar. -->
+  <section id="lobi" class="ekran" aria-label="Bekleme odası" inert>
+    <div class="lobi-icerik">
+
+      <div class="lobi-sol">
+        <header class="lobi-ust">
+          <div class="lobi-kod-kutusu">
+            <span class="etiket">Masa kodu</span>
+            <span class="lobi-kod" id="lobi-kod"></span>
+          </div>
+          <div class="lobi-paylasim">
+            <button class="dugme ikinci kucuk" id="lobi-kopyala" type="button">
+              <svg class="simge-kopyala" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>
+              <svg class="simge-tamam" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              <span>Linki kopyala</span>
+            </button>
+            <button class="dugme ikinci kucuk" id="lobi-paylas" type="button" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
+              <span>Paylaş</span>
+            </button>
+            <button class="dugme simge-dugme lobi-sohbet" id="lobi-sohbet" type="button" aria-label="Sohbet">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Masa: ortada yeşil çuha, kartlar dört yanında (sen altta) -->
+        <div class="lobi-masa" id="lobi-masa">
+          <div class="lobi-cuha" aria-hidden="true">
+            <span class="lobi-dolu" id="lobi-dolu"></span>
+            <span class="lobi-dolu-yazi" id="lobi-dolu-yazi"></span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="lobi-ayar panel" id="lobi-ayar">
+        <span class="etiket">El sayısı</span>
+        <div id="lobi-el-secici"></div>
+        <div class="lobi-baslat-alani">
+          <button class="dugme ana lobi-baslat" id="lobi-baslat" type="button">Başlat</button>
+          <p class="lobi-neden" id="lobi-neden" aria-live="polite"></p>
+        </div>
+      </aside>
+
+    </div>
+  </section>
+
+  <!-- 3) Oyun masası: üstte masa bilgisi + karşıdaki oyuncu, yanlarda soldaki/sağdaki oyuncu,
+       ortada gösterge/okey/deste ve yerdeki perler, altta ıstaka ve düğmeler.
+       Oyuncu kartlarını, ıstaka yuvalarını ve taşları js/ekran_oyun.js kurar. -->
+  <section id="oyun" class="ekran" aria-label="Oyun" inert>
+    <div class="masa" id="masa">
+
+      <header class="masa-ust">
+        <div class="masa-bilgi">
+          <span class="kod-cipi masa-kod" id="oyun-kod"></span>
+          <span class="masa-el" id="oyun-el"></span>
+          <span class="masa-puanim" title="Toplam puanın"><span class="masa-puanim-etiket">Puanın</span> <b id="oyun-puanim"></b></span>
+        </div>
+        <div class="rakip-yeri" id="rakip-ust"></div>
+        <div class="masa-simgeler">
+          <!-- Hızlı tepki: menüde 5 hazır tepki (düğmeleri js/paneller.js kurar) -->
+          <button class="dugme simge-dugme" id="oyun-tepki" type="button" aria-label="Tepki gönder"
+                  aria-haspopup="true" aria-expanded="false" aria-controls="tepki-menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.8"/></svg>
+          </button>
+          <div class="tepki-menu panel" id="tepki-menu" role="group" aria-label="Hızlı tepkiler" hidden></div>
+          <button class="dugme simge-dugme" id="oyun-puan" type="button" aria-label="Puan tablosu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          </button>
+          <button class="dugme simge-dugme" id="oyun-sohbet" type="button" aria-label="Sohbet">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="rakip-yeri" id="rakip-sol"></div>
+      <div class="rakip-yeri" id="rakip-sag"></div>
+
+      <div class="masa-orta">
+        <div class="orta-panel panel">
+          <div class="orta-kume"><span class="orta-etiket">Gösterge</span><div class="orta-tas" id="orta-gosterge"></div></div>
+          <div class="orta-kume"><span class="orta-etiket">Okey</span><div class="orta-tas" id="orta-okey"></div></div>
+          <div class="orta-kume">
+            <span class="orta-etiket">Orta</span>
+            <div class="deste" id="orta-deste">
+              <i class="tas-sirt"></i><i class="tas-sirt"></i><i class="tas-sirt"></i>
+              <b class="deste-sayi" id="orta-sayi"></b>
+            </div>
+          </div>
+        </div>
+
+        <div class="masa-zemin">
+          <div class="atilan" id="atilan-sol">
+            <div class="atilan-yuva"><span class="atilan-sayi"></span></div>
+            <span class="atilan-yazi"></span>
+          </div>
+          <div class="yer-perler" id="yer-perler" aria-label="Yerdeki perler"></div>
+          <div class="atilan" id="atilan-ben">
+            <div class="atilan-yuva"><span class="atilan-sayi"></span></div>
+            <span class="atilan-yazi">Senin attığın</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="istaka" id="istaka" aria-label="Istaka"></div>
+
+      <footer class="masa-alt">
+        <div class="dugme-grubu" role="group" aria-label="Taşları diz">
+          <button class="dugme" id="dugme-seri-diz" type="button">Seri diz</button>
+          <button class="dugme" id="dugme-cift-diz" type="button">Çift diz</button>
+        </div>
+        <button class="dugme ikinci" id="dugme-ac" type="button">Aç</button>
+        <button class="dugme ikinci" id="dugme-cift-ac" type="button">Çift aç</button>
+        <button class="dugme ikinci" id="dugme-isle" type="button">İşle</button>
+        <button class="dugme ikinci" id="dugme-geri-birak" type="button" hidden>Geri bırak</button>
+        <p class="masa-durum" id="masa-durum">
+          <span class="durum-halka" aria-hidden="true"></span>
+          <span class="durum-yazi" id="durum-yazi" aria-live="polite"></span>
+          <span class="durum-sure" id="durum-sure"></span>
+        </p>
+        <button class="dugme ana masa-at" id="dugme-at" type="button">Taş at</button>
+      </footer>
+
+    </div>
+  </section>
+
+</main>
+
+<!-- Yan paneller: sağdan açılır, arkası karartılır (perde). İçlerini js/paneller.js doldurur.
+     Esc, "Kapat" düğmesi ya da perdeye dokunmak kapatır. -->
+<div id="panel-perde" class="panel-perde" aria-hidden="true"></div>
+
+<aside id="sohbet-paneli" class="yan-panel sohbet-paneli bos" role="dialog" aria-modal="true" aria-labelledby="sohbet-baslik">
+  <header class="yan-panel-ust">
+    <h2 class="yan-panel-baslik" id="sohbet-baslik">Sohbet</h2>
+    <button class="dugme simge-dugme yan-panel-kapat" type="button" aria-label="Kapat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+    </button>
+  </header>
+  <div class="tepki-satiri" id="sohbet-tepkiler" role="group" aria-label="Hızlı tepkiler"></div>
+  <ol class="sohbet-liste" id="sohbet-liste" aria-live="polite"></ol>
+  <p class="sohbet-bos">Henüz mesaj yok. İlk mesajı sen yaz.</p>
+  <form class="sohbet-form" id="sohbet-form" novalidate>
+    <input class="kutu" id="sohbet-kutu" maxlength="200" autocomplete="off" enterkeyhint="send"
+           placeholder="Mesaj yaz" aria-label="Mesaj">
+    <button class="dugme ana simge-dugme" type="submit" aria-label="Gönder">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg>
+    </button>
+  </form>
+</aside>
+
+<aside id="puan-paneli" class="yan-panel puan-paneli cezasiz" role="dialog" aria-modal="true" aria-labelledby="puan-baslik">
+  <header class="yan-panel-ust">
+    <h2 class="yan-panel-baslik" id="puan-baslik">Puan tablosu</h2>
+    <span class="yan-panel-alt" id="puan-alt-baslik"></span>
+    <button class="dugme simge-dugme yan-panel-kapat" type="button" aria-label="Kapat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+    </button>
+  </header>
+  <div class="puan-kaydir">
+    <table class="puan-tablo" id="puan-tablo"></table>
+    <h3 class="etiket puan-ceza-baslik">Bu eldeki cezalar</h3>
+    <ul class="puan-cezalar" id="puan-cezalar"></ul>
+    <p class="puan-ceza-yok">Bu elde ceza yok</p>
+  </div>
+</aside>
+
+<!-- Tepki balonları (oyuncunun avatarının yanında 3 sn görünür) -->
+<div id="balonlar" class="balonlar" aria-live="polite"></div>
+
+<!-- Bağlantı koptuğunda üstte görünen şerit -->
+<div id="serit" class="serit" role="status" aria-live="polite">
+  <span class="donen"></span><span>Bağlantı koptu, yeniden bağlanıyor...</span>
+</div>
+
+<!-- Kısa bildirim (sunucudan gelen hata mesajları) -->
+<div id="bildirim" class="bildirim" role="alert"></div>
+
+<!-- Ekranın üstünde açılan uyarı kutusu (ör. masa başka sekmede açıldı) -->
+<div id="uyari" class="uyari" role="dialog" aria-modal="true" aria-labelledby="uyari-metin">
+  <div class="uyari-kart panel">
+    <p class="uyari-metin" id="uyari-metin"></p>
+    <div class="uyari-dugmeler">
+      <button class="dugme hayalet" id="uyari-vazgec" type="button" hidden>Vazgeç</button>
+      <button class="dugme ana" id="uyari-dugme" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<!-- Telefon dik tutulursa: "Telefonu yan çevir" (dönen telefon çizimiyle) -->
+<div id="yan-cevir" class="yan-cevir" aria-live="polite">
+  <svg class="yan-cevir-telefon" viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="20" y="6" width="24" height="44" rx="5"/>
+    <line x1="29" y1="11" x2="35" y2="11"/>
+    <circle cx="32" cy="44" r="1.6"/>
+  </svg>
+  <p>Telefonu yan çevir</p>
+</div>
+</body>
+</html>

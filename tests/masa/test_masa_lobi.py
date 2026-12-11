@@ -115,8 +115,9 @@ def test_ayar_el_sayisi():
 def test_gorunum_anahtarlari_ve_surum():
     m, t = dort_kisilik()
     g = m.gorunum(2, 0.0)
-    assert list(g) == ["kod", "asama", "ben", "yonetici", "el_sayisi", "koltuklar", "el",
-                       "puanlar", "kazananlar", "hamle_kalan", "el_sonu_kalan",
+    assert list(g) == ["kod", "asama", "ben", "yonetici", "el_sayisi",
+                       "yonetici_koltuk", "oyun_no", "el_no", "koltuklar", "el",
+                       "puanlar", "gecmis", "kazananlar", "hamle_kalan", "el_sonu_kalan", "el_sonu",
                        "sohbet", "tepkiler", "surum"]
     assert g["ben"] == 2 and g["yonetici"] is False and g["el"] is None
     assert g["koltuklar"][0] == {"isim": "Oyuncu0", "bot": False, "bagli": False, "bot_devrede": False}
