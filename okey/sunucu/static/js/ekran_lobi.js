@@ -388,9 +388,10 @@ export function lobi_ekrani_kur(yardim) {
 // Aynı iş (ör. "bot_koy:2" ya da "baslat") az önce yapıldıysa ikinci basış yok sayılır.
 // Böylece çift dokunuş iki mesaj göndermez, sunucu da "Koltuk dolu" gibi hata vermez.
 // Düğme yeni durumla yeniden çizilse bile bu süre boyunca koruma sürer.
+// Oyun sonu ekranı da ("Hemen başlat", "Tekrar oyna") aynı korumayı kullanır.
 const MESGUL_SURESI = 1500;
 const son_basislar = new Map();   // iş adı -> basıldığı an (ms)
-function tekrar_basis_mi(is_adi) {
+export function tekrar_basis_mi(is_adi) {
   const simdi = Date.now();
   const onceki = son_basislar.get(is_adi);
   if (onceki !== undefined && simdi - onceki < MESGUL_SURESI) return true;
@@ -400,7 +401,7 @@ function tekrar_basis_mi(is_adi) {
 
 // Düğmeye basıldığını gösterir (soluk ve dokunulmaz; bkz. tema.css .dugme[aria-busy]).
 // Cevap gelmezse (ör. sunucu hata verdi) 1.5 sn sonra düğme yine basılabilir olur.
-function mesgul_goster(dugme) {
+export function mesgul_goster(dugme) {
   dugme.setAttribute("aria-busy", "true");
   setTimeout(() => dugme.removeAttribute("aria-busy"), MESGUL_SURESI);
 }

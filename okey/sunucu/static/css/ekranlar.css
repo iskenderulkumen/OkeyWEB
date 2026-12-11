@@ -1505,3 +1505,360 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, .4), 0 0 14px var(--vurgu-parilti);
   white-space: nowrap;
 }
+
+/* ===========================================================================
+   El sonu ve oyun sonu paneli (js/ekran_sonu.js)
+   Masanın üst barı dışındaki her yeri kaplayan yarı saydam perde: arkadaki masa ve ıstaka soluk
+   ve hafif bulanık görünür; panel ortadadır. Alçak ekranda (375 px) panelin içi kayar.
+   =========================================================================== */
+
+.sonu-perde {
+  grid-area: 2 / 1 / -1 / -1;      /* üst bar hariç bütün masa (sohbet ve puan tablosu açık kalır) */
+  position: relative;
+  z-index: 30;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: 18px;
+  background:
+    radial-gradient(60% 70% at 50% 45%, rgba(59, 47, 143, .28), transparent 70%),
+    rgba(8, 9, 24, .5);
+  backdrop-filter: blur(2px) saturate(.85);
+  -webkit-backdrop-filter: blur(2px) saturate(.85);
+  opacity: 0;
+  transition: opacity var(--sure-orta) var(--egri);
+}
+.sonu-perde[hidden] { display: none; }
+.sonu-perde.gorunur { opacity: 1; }
+
+.sonu-kart {
+  display: none;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, rgba(34, 36, 82, .88), rgba(17, 18, 44, .92));
+  border-color: var(--kenar-guclu);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08);
+  transform: translateY(12px) scale(.97);
+  transition: transform var(--sure-uzun) var(--yay);
+}
+.sonu-perde.gorunur .sonu-kart { transform: none; }
+.sonu-perde[data-tur="el"] .sonu-el { display: flex; }
+.sonu-perde[data-tur="oyun"] .sonu-oyun { display: grid; }
+
+/* --- El sonu --- */
+
+.sonu-el { width: min(540px, 100%); flex-direction: column; gap: 10px; }
+
+.sonu-ust { display: flex; align-items: center; gap: 12px; }
+.sonu-baslik-simge {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--vurgu-yazi);
+  background: linear-gradient(145deg, #6ee7b7, var(--vurgu));
+  box-shadow: 0 4px 16px var(--vurgu-parilti);
+}
+.sonu-baslik-simge svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sonu-el.berabere .sonu-baslik-simge { color: var(--metin); background: rgba(255, 255, 255, .12); box-shadow: none; }
+.sonu-ust-yazi { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sonu-baslik {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 850;
+  letter-spacing: -.01em;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Tablo: avatar | isim + açıklama | bu el | toplam */
+.sonu-tablo { display: flex; flex-direction: column; gap: 4px; }
+.sonu-satirlar { display: flex; flex-direction: column; gap: 4px; }
+.sonu-satir {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 72px 64px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid transparent;
+}
+.sonu-tablo-baslik {
+  padding-block: 0;
+  background: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--metin-soluk);
+}
+.sonu-tablo-baslik span:nth-child(n+3) { text-align: right; }
+.sonu-satir.ben { border-color: rgba(255, 255, 255, .10); background: rgba(255, 255, 255, .07); }
+.sonu-satir.bitiren {
+  border-color: rgba(52, 211, 153, .35);
+  background: linear-gradient(90deg, rgba(52, 211, 153, .16), rgba(52, 211, 153, .04));
+}
+
+.sonu-avatar { width: 30px; height: 30px; font-size: 11px; }
+.sonu-avatar.bot { color: rgba(255, 255, 255, .85); }
+.sonu-avatar svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sonu-avatar svg .dolu { fill: currentColor; stroke: none; }
+
+.sonu-oyuncu { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sonu-isim {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 750;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sonu-sen { font-size: 9.5px; padding: 0 6px; color: var(--metin-ikincil); }
+.sonu-aciklama {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--metin-ikincil);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sonu-puan, .sonu-toplam { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sonu-puan { font-size: 17px; font-weight: 850; letter-spacing: -.01em; }
+.sonu-puan.eksi { color: var(--vurgu); text-shadow: 0 0 14px var(--vurgu-parilti); }
+.sonu-puan.arti { color: #fbbf77; }
+.sonu-toplam { font-size: 13.5px; font-weight: 650; color: var(--metin-ikincil); }
+
+/* Alt: geri sayım halkası + "Yeni el N sn", yönetici için "Hemen başlat" */
+.sonu-alt { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sonu-sayac {
+  --oran: 1;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--metin-ikincil);
+  font-variant-numeric: tabular-nums;
+}
+.sonu-halka {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: conic-gradient(var(--vurgu) calc(var(--oran) * 360deg), rgba(255, 255, 255, .12) 0);
+  -webkit-mask: radial-gradient(circle, transparent 5.5px, #000 6px);
+  mask: radial-gradient(circle, transparent 5.5px, #000 6px);
+  transition: background var(--sure-orta) linear;
+}
+.sonu-hemen { min-height: 38px; padding: 0 20px; font-size: 13.5px; }
+.sonu-hemen[hidden] { display: none; }
+
+/* Panel ilk açılınca satırlar sırayla kayarak gelir (sadece yeni elde; sonraki durumlarda oynamaz) */
+.sonu-kart.gir .sonu-satirlar .sonu-satir,
+.sonu-kart.gir .sonu-sira-satir {
+  animation: sonu-satir-gir var(--sure-orta) var(--egri) both;
+  animation-delay: calc(var(--sira) * 55ms + 80ms);
+}
+@keyframes sonu-satir-gir { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+
+/* --- Oyun sonu: solda kazanan + sıralama, sağda yeni oyun ve geçmiş --- */
+
+.sonu-oyun {
+  width: min(680px, 100%);
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.sonu-sol, .sonu-sag { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.sonu-kazanan {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  border-radius: 16px;
+  text-align: center;
+  background:
+    radial-gradient(70% 90% at 50% 0%, rgba(251, 191, 36, .20), transparent 70%),
+    rgba(255, 255, 255, .04);
+  border: 1px solid rgba(251, 191, 36, .22);
+}
+.sonu-tac {
+  width: 40px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: #fbbf24;
+  filter: drop-shadow(0 0 10px rgba(251, 191, 36, .55));
+}
+.sonu-tac svg { width: 34px; height: 34px; fill: rgba(251, 191, 36, .25); stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.sonu-kazanan-etiket { color: #fcd34d; }
+.sonu-kazanan-isim {
+  margin: 0;
+  max-width: 100%;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: -.02em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  background: linear-gradient(180deg, #ffffff 20%, #a7f3d0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.sonu-kazanan-puan { font-size: 12.5px; font-weight: 650; color: var(--metin-ikincil); font-variant-numeric: tabular-nums; }
+
+/* Kutlama girişi: taç yaylanarak düşer, isim büyüyerek belirir */
+.sonu-oyun.gir .sonu-tac { animation: sonu-tac-gir var(--sure-uzun) var(--yay) 60ms both; }
+.sonu-oyun.gir .sonu-kazanan-isim { animation: sonu-isim-gir var(--sure-uzun) var(--yay) 120ms both; }
+@keyframes sonu-tac-gir { from { opacity: 0; transform: translateY(-14px) scale(.5) rotate(-12deg); } to { opacity: 1; transform: none; } }
+@keyframes sonu-isim-gir { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+
+.sonu-siralama { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.sonu-sira-satir {
+  display: grid;
+  grid-template-columns: 20px 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid transparent;
+}
+.sonu-sira-satir .sonu-avatar { width: 26px; height: 26px; font-size: 10px; }
+.sonu-sira-satir .sonu-avatar svg { width: 15px; height: 15px; }
+.sonu-sira-no { font-size: 13px; font-weight: 850; text-align: center; color: var(--metin-soluk); font-variant-numeric: tabular-nums; }
+.sonu-sira-isim {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sonu-sira-puan { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sonu-sira-satir.ben { border-color: rgba(255, 255, 255, .10); background: rgba(255, 255, 255, .07); }
+.sonu-sira-satir.kazanan {
+  border-color: rgba(251, 191, 36, .35);
+  background: linear-gradient(90deg, rgba(251, 191, 36, .16), rgba(251, 191, 36, .03));
+}
+.sonu-sira-satir.kazanan .sonu-sira-no { color: #fbbf24; }
+
+.sonu-son-el { margin: 0; font-size: 12px; color: var(--metin-ikincil); }
+
+.sonu-yeni {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--kenar);
+}
+.sonu-yeni .el-secici { gap: 8px; }
+.sonu-yeni .el-secici[hidden] { display: none; }
+.sonu-yeni .el-secici-sayi { font-size: 30px; }
+.sonu-yeni .el-secici .simge-dugme { width: 36px; height: 36px; min-height: 36px; }
+.sonu-tekrar { width: 100%; min-height: 42px; font-size: 14.5px; }
+.sonu-tekrar[hidden] { display: none; }
+/* Yönetici olmayan: bekleme yazısı (lobideki "Masayı açan başlatacak" gibi yanıp sönen nokta) */
+.sonu-bekle {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px dashed var(--kenar-guclu);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+.sonu-bekle[hidden] { display: none; }
+.sonu-bekle::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--vurgu);
+  animation: nabiz 1.6s ease-in-out infinite;
+}
+
+.sonu-gecmis { display: flex; flex-direction: column; gap: 5px; }
+.sonu-gecmis[hidden] { display: none; }
+.sonu-gecmis-liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--metin-ikincil);
+}
+.sonu-gecmis-liste li { padding-left: 12px; position: relative; overflow-wrap: anywhere; }
+.sonu-gecmis-liste li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: .55em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--metin-soluk);
+}
+.sonu-gecmis-liste li.bu-oyun { color: var(--metin); }
+.sonu-gecmis-liste li.bu-oyun::before { background: var(--vurgu); }
+
+/* Kutlama parçacıkları: tacın ortasından fışkırır (konumlarını ve hareketlerini JS verir) */
+.kutlama { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }
+.parcacik {
+  position: absolute;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  box-shadow: 0 0 6px rgba(255, 255, 255, .25);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.parcacik.yuvarlak { width: 9px; height: 9px; border-radius: 50%; }
+
+/* Alçak ekranlar (667x375, 844x390): daha sıkı aralıklar */
+@media (max-height: 420px) {
+  .sonu-kart { padding: 10px 12px; }
+  .sonu-el { gap: 7px; }
+  .sonu-baslik-simge { width: 32px; height: 32px; border-radius: 10px; }
+  .sonu-baslik { font-size: 17px; }
+  .sonu-satir { padding-block: 3px; gap: 8px; }
+  .sonu-avatar { width: 26px; height: 26px; }
+  .sonu-satir { grid-template-columns: 26px minmax(0, 1fr) 64px 56px; }
+  .sonu-puan { font-size: 15.5px; }
+  .sonu-oyun { gap: 12px; }
+  .sonu-sol, .sonu-sag { gap: 7px; }
+  .sonu-kazanan { padding: 4px 10px 7px; }
+  .sonu-tac { height: 26px; }
+  .sonu-tac svg { width: 28px; height: 28px; }
+  .sonu-kazanan-isim { font-size: 21px; }
+  .sonu-sira-satir { padding-block: 3px; }
+  .sonu-yeni { padding: 9px 10px; gap: 7px; }
+  .sonu-yeni .el-secici-sayi { font-size: 26px; }
+  .sonu-tekrar { min-height: 38px; }
+}

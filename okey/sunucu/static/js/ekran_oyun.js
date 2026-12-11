@@ -25,6 +25,7 @@ import {
   el_anahtari as el_anahtari_bul, hamle_anahtari,
 } from "./oyun_durumu.js";
 import { surukleme_kur } from "./surukle.js";
+import { sonu_ekrani_kur } from "./ekran_sonu.js";
 import {
   fark_bul, tumunu_iptal, konumlari_olc, flip_kaydir, uc, belir, dagit, sol_ve_kay, sira_parlat, zipla, gizle,
   tas_stili,
@@ -187,6 +188,9 @@ export function oyun_ekrani_kur(yardim) {
     $("istaka").append(sira);
   }
   const istaka_taslari = new Map();   // taş kimliği -> ıstakadaki öğesi (anahtarlı çizim)
+
+  // El sonu / oyun sonu paneli (js/ekran_sonu.js): masanın üstünde açılır, aşama "oyun" olunca kapanır.
+  const sonu = sonu_ekrani_kur({ gonder: yardim.gonder });
 
   let son_durum = null;
   let son_aktif = new Set();          // son durumda basılabilen işler (aktif_dugmeler)
@@ -931,6 +935,7 @@ export function oyun_ekrani_kur(yardim) {
     durumu_ciz(d);
     sayaci_kur(d);
     hareketleri_oynat(onceki, d, eski_konumlar, eski_ogeler);
+    sonu.ciz(d);
   }
 
   // Tepki balonunun yeri: rakipler için avatarının yanı (masanın içine doğru), benim için alttaki
