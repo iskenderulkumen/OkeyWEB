@@ -154,6 +154,17 @@ def uygulama_olustur(saat: Callable[[], float] = time.monotonic,
     # CSS ve JS dosyaları: /static/... adresi static/ klasöründen okunur.
     app.mount("/static", StaticFiles(directory=STATIK), name="static")
 
+    # Sayfalar ve statik dosyalar "no-cache" ile gider: tarayıcı dosyayı saklayabilir ama her
+    # kullanımdan önce sunucuya "değişti mi?" diye sorar. Böylece güncellemeden sonra eski JS/CSS
+    # çalışmaz; değişmeyen dosya için sunucu sadece kısa bir "304 değişmedi" cevabı verir.
+    @app.middleware("http")
+    async def onbellek_basligi(request: Request, call_next):
+        cevap = await call_next(request)
+        yol = request.url.path
+        if yol.startswith("/static/") or yol in ("/", "/deneme") or yol.startswith("/m/"):
+            cevap.headers["Cache-Control"] = "no-cache"
+        return cevap
+
     # --- WebSocket ---
 
     @app.websocket("/ws/{kod}")

@@ -87,9 +87,14 @@ test("aktif_dugmeler: çift açtıysam: at ve yeni çift açma (işle, okey al, 
   assert.deepEqual(aktif_dugmeler(d), kume("at", "cift_ac"));
 });
 
-test("aktif_dugmeler: yandan aldığım taş duruyorsa geri bırakabilirim", () => {
+test("aktif_dugmeler: yandan aldığım taş duruyorsa geri bırakabilirim ama atamam (önce kullanmalıyım)", () => {
   const d = durum({ el: { asama: "at", yandan_alinan: 12 } });
-  assert.deepEqual(aktif_dugmeler(d), kume("at", "ac", "cift_ac", "geri_birak"));
+  assert.deepEqual(aktif_dugmeler(d), kume("ac", "cift_ac", "geri_birak"));
+});
+
+test("aktif_dugmeler: bu tur geri bıraktıysam (yandan_yasak) yandan çekemem", () => {
+  const d = durum({ el: { yandan_yasak: true } });
+  assert.deepEqual(aktif_dugmeler(d), kume("ortadan_cek"));
 });
 
 // --- durum_yazisi ---
@@ -106,8 +111,8 @@ test("durum_yazisi: sıra başka bir insanda", () => {
   assert.equal(durum_yazisi(durum({ el: { sira: 1 } })), "Mehmet oynuyor");
 });
 
-test("durum_yazisi: sıra bir botta", () => {
-  assert.equal(durum_yazisi(durum({ el: { sira: 2 } })), "Bot 2 (bot) oynuyor");
+test("durum_yazisi: sıra bir botta (adı zaten 'Bot' olduğu için ek yok)", () => {
+  assert.equal(durum_yazisi(durum({ el: { sira: 2 } })), "Bot 2 oynuyor");
 });
 
 test("durum_yazisi: bağlantısı kopan oyuncunun yerine bot oynuyorsa da (bot) yazar", () => {
@@ -142,6 +147,22 @@ test("isimden: sayıyla biten isim sayının okunuşuna göre", () => {
   assert.equal(isimden("Bot 3"), "Bot 3'ten");
   assert.equal(isimden("Bot 0"), "Bot 0'dan");
   assert.equal(isimden("Bot 6"), "Bot 6'dan");
+});
+
+test("isimden: sıfırla biten sayılar onluk/yüzlük/binlik okunuşa göre", () => {
+  assert.equal(isimden("Bot 10"), "Bot 10'dan");
+  assert.equal(isimden("Ali 20"), "Ali 20'den");
+  assert.equal(isimden("Ali 30"), "Ali 30'dan");
+  assert.equal(isimden("Ali 40"), "Ali 40'tan");
+  assert.equal(isimden("Ali 50"), "Ali 50'den");
+  assert.equal(isimden("Ali 60"), "Ali 60'tan");
+  assert.equal(isimden("Ali 70"), "Ali 70'ten");
+  assert.equal(isimden("Ali 80"), "Ali 80'den");
+  assert.equal(isimden("Ali 90"), "Ali 90'dan");
+  assert.equal(isimden("Ali 100"), "Ali 100'den");
+  assert.equal(isimden("Ali 2000"), "Ali 2000'den");
+  assert.equal(isimden("Ali 13"), "Ali 13'ten");
+  assert.equal(isimden("0"), "0'dan");
 });
 
 test("isimden: büyük harf ve ünlüsüz isimler de bozulmaz", () => {

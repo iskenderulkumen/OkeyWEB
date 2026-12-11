@@ -37,6 +37,8 @@ def el_gorunumu(el: El, koltuk: int) -> dict:
         # Yandan alinan tasi sadece sirasi gelen oyuncu bilir.
         "yandan_alinan": (el.yandan_alinan.kimlik
                           if el.yandan_alinan is not None and koltuk == el.sira else None),
+        # Bu tur geri biraktiysa yandan alamaz; bunu da sadece sirasi gelen bilir.
+        "yandan_yasak": el.yandan_yasak if koltuk == el.sira else False,
         "cezalar": [
             {"oyuncu": c.oyuncu, "miktar": c.miktar, "sebep": c.sebep}
             for c in el.cezalar

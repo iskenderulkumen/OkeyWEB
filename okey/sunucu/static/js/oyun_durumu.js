@@ -14,9 +14,10 @@ function sira_bende(durum) {
 }
 
 // Soldakinin yığınından taş alınabilir mi: yığın boş olmamalı, üstteki taş okey olmamalı
-// (sunucu "Atılan okey yandan alınamaz" der).
+// (sunucu "Atılan okey yandan alınamaz" der) ve bu tur geri bırakmamış olmalıyım (yandan_yasak).
 function yandan_alinabilir(durum) {
   const { el } = durum;
+  if (el.yandan_yasak) return false;
   const ust = el.atilanlar[soldaki(durum.ben)]?.ust;
   return Boolean(ust) && !joker_mi(ust, el.okey);
 }
@@ -24,7 +25,8 @@ function yandan_alinabilir(durum) {
 // O an basılabilecek işlerin kümesi. Elemanlar:
 // "ortadan_cek", "yandan_cek", "geri_birak", "ac", "cift_ac", "isle", "okey_al", "at".
 // Sunucudaki kurallarla aynı: per açan yine per açabilir ama çift açamaz; çift açan sadece
-// çift açabilir, işleyemez ve okey alamaz.
+// çift açabilir, işleyemez ve okey alamaz. Yandan aldığım taş henüz kullanılmadıysa atamam
+// (sunucu "Yandan aldığın taşı kullanmalısın" der): ya açarken kullanırım ya geri bırakırım.
 export function aktif_dugmeler(durum) {
   const aktif = new Set();
   if (!sira_bende(durum)) return aktif;
@@ -36,7 +38,8 @@ export function aktif_dugmeler(durum) {
     return aktif;
   }
 
-  aktif.add("at");
+  const yandan_bekliyor = el.yandan_alinan !== null && el.yandan_alinan !== undefined;
+  if (!yandan_bekliyor) aktif.add("at");
   const acti = el.acti[ben];
   const cift_acti = el.cift_acti[ben];
   if (!acti) {
@@ -49,13 +52,18 @@ export function aktif_dugmeler(durum) {
   } else {
     aktif.add("cift_ac");
   }
-  if (el.yandan_alinan !== null && el.yandan_alinan !== undefined) aktif.add("geri_birak");
+  if (yandan_bekliyor) aktif.add("geri_birak");
   return aktif;
 }
 
 // Bir oyuncunun yerine bot mu oynuyor (koltuk bot ya da bağlantısı kopan insana bot devredildi)?
 export function bot_oynuyor_mu(koltuk) {
   return Boolean(koltuk && (koltuk.bot || koltuk.bot_devrede));
+}
+
+// Bağlantısı kopan bir insanın yerine bot mu oynuyor? (Gerçek botun adı zaten "Bot N".)
+function devredilmis_mi(koltuk) {
+  return Boolean(koltuk && !koltuk.bot && koltuk.bot_devrede);
 }
 
 // Alttaki kısa durum yazısı (kalan saniye ayrıca, yanına eklenir).
@@ -69,7 +77,7 @@ export function durum_yazisi(durum) {
   }
   const koltuk = durum.koltuklar[el.sira];
   const isim = koltuk?.isim ?? "";
-  return bot_oynuyor_mu(koltuk) ? `${isim} (bot) oynuyor` : `${isim} oynuyor`;
+  return devredilmis_mi(koltuk) ? `${isim} (bot) oynuyor` : `${isim} oynuyor`;
 }
 
 // --- "Ayşe'den", "Mehmet'ten", "Oya'dan", "Bot 3'ten" ---
@@ -77,14 +85,29 @@ export function durum_yazisi(durum) {
 const KALIN_UNLULER = "aıou";
 const INCE_UNLULER = "eiöü";
 const SERT_UNSUZLER = "fstkçşhp";   // "fıstıkçı şahap": bunlardan sonra -den yerine -ten
-// Sayıyla biten isimde ek, sayının okunuşuna göre: 0 sıfır, 1 bir, 2 iki, 3 üç ...
-const RAKAM_EKI = ["'dan", "'den", "'den", "'ten", "'ten", "'ten", "'dan", "'den", "'den", "'dan"];
+// Sayıyla biten isimde ek, sayının son okunan kelimesine göre:
+// birler: (sıfır), bir, iki, üç, dört, beş, altı, yedi, sekiz, dokuz
+const BIRLER_EKI = ["'dan", "'den", "'den", "'ten", "'ten", "'ten", "'dan", "'den", "'den", "'dan"];
+// onlar: on, yirmi, otuz, kırk, elli, altmış, yetmiş, seksen, doksan
+const ONLAR_EKI = [null, "'dan", "'den", "'dan", "'tan", "'den", "'tan", "'ten", "'den", "'dan"];
+
+// "20" -> "'den" (yirmi), "100" -> "'den" (yüz), "13" -> "'ten" (on üç), "0" -> "'dan" (sıfır).
+function sayi_eki(rakamlar) {
+  const sayi = rakamlar.replace(/^0+(?=\d)/, "");
+  if (/^0+$/.test(sayi)) return BIRLER_EKI[0];
+  const son = Number(sayi.slice(-1));
+  if (son !== 0) return BIRLER_EKI[son];
+  const sifirlar = sayi.length - sayi.replace(/0+$/, "").length;
+  if (sifirlar === 1) return ONLAR_EKI[Number(sayi.slice(-2, -1))];
+  if (sifirlar < 6) return "'den";                  // yüz, bin
+  return "'dan";                                    // milyon (ve üstü, kabaca)
+}
 
 // İsme ayrılma hali eki ekler: son ünlü kalınsa -dan, inceyse -den; sert ünsüzle bitiyorsa d -> t.
 export function isimden(isim) {
   const metin = String(isim).trim();
-  const son = metin.slice(-1);
-  if (son >= "0" && son <= "9") return metin + RAKAM_EKI[Number(son)];
+  const sondaki_sayi = metin.match(/\d+$/);
+  if (sondaki_sayi) return metin + sayi_eki(sondaki_sayi[0]);
 
   const kucuk = metin.toLocaleLowerCase("tr");
   let unlu = "e";                                  // ünlüsüz isimde varsayılan: -den

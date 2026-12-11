@@ -601,19 +601,26 @@
 .masa-alt .dugme { min-height: 34px; padding: 0 13px; font-size: 12.5px; }
 .masa-alt .dugme[hidden] { display: none; }
 .masa-alt .dugme.ana { padding: 0 22px; font-size: 13.5px; }
-.masa-alt .dugme.ana:disabled { box-shadow: none; }
+/* Pasif "Taş at": gri, parıltısız; basılamayacağı açıkça belli */
+.masa-alt .dugme.ana:disabled {
+  opacity: 1;
+  background: rgba(255, 255, 255, .07);
+  border-color: var(--kenar);
+  color: var(--metin-soluk);
+  box-shadow: none;
+}
 
 /* "Seri diz | Çift diz": tek hap içinde iki düğme */
 .dugme-grubu {
   display: flex;
   flex: none;
-  padding: 2px;
+  padding: 1px;
   border-radius: 999px;
   background: var(--panel);
   border: 1px solid var(--kenar);
 }
 .dugme-grubu .dugme {
-  min-height: 30px;
+  min-height: 32px;
   border: 0;
   background: transparent;
   padding: 0 12px;

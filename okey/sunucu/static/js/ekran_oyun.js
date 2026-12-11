@@ -309,9 +309,16 @@ export function oyun_ekrani_kur(yardim) {
     });
     if (kutular.length === 0) kutular.push(eskiler.get("bos") ?? bos_yazisi());
     cocuklari_sirala(kap, kutular);
-    // Perler sığmayıp yana kayıyorsa kenarlar hafifçe solar (devamı olduğu anlaşılsın).
+    tasma_solmasini_guncelle();
+  }
+
+  // Perler sığmayıp yana kayıyorsa kenarlar hafifçe solar (devamı olduğu anlaşılsın).
+  // Yeni per gelince ve ekran boyu değişince (telefon çevrilince) yeniden hesaplanır.
+  function tasma_solmasini_guncelle() {
+    const kap = $("yer-perler");
     kap.classList.toggle("tasiyor", kap.scrollWidth > kap.clientWidth + 1);
   }
+  new ResizeObserver(tasma_solmasini_guncelle).observe($("yer-perler"));
 
   function per_kutusu_olustur(anahtar) {
     const kutu = document.createElement("div");
@@ -347,7 +354,9 @@ export function oyun_ekrani_kur(yardim) {
   }
 
   function durumu_ciz(d) {
-    $("durum-yazi").textContent = durum_yazisi(d);
+    // Ekran okuyucu yazıyı her değişince okur; aynı yazıyı yeniden yazıp boşuna okutmayalım.
+    const yazi = durum_yazisi(d);
+    if ($("durum-yazi").textContent !== yazi) $("durum-yazi").textContent = yazi;
     $("masa-durum").classList.toggle("benim", d.asama === "oyun" && d.el?.sira === d.ben);
   }
 
@@ -378,7 +387,9 @@ export function oyun_ekrani_kur(yardim) {
     const durum = $("masa-durum");
     durum.style.setProperty("--oran", oran.toFixed(3));
     durum.classList.toggle("az-sure", az);
-    $("durum-sure").textContent = `${Math.ceil(kalan)} sn`;
+    // Yazı sadece saniye değişince yenilenir (saniyede 5 kez aynı metni yazmaya gerek yok).
+    const sure_yazisi = `${Math.ceil(kalan)} sn`;
+    if ($("durum-sure").textContent !== sure_yazisi) $("durum-sure").textContent = sure_yazisi;
   }
 
   function sayac_temizle() {

@@ -366,3 +366,11 @@ def test_koltugu_gitmis_baglanti_kapaninca_hata_olmaz(client, app, caplog):
         ws0.send_json({"tip": "sohbet", "metin": "selam"})
         assert durum_bekle(ws0)["sohbet"][-1]["metin"] == "selam"
     assert not [k for k in caplog.records if k.levelno >= logging.WARNING]
+
+
+def test_sayfalar_ve_statik_dosyalar_onbellege_alinmaz(client):
+    # Tarayıcı eski JS/CSS'i kullanmasın: her açılışta sunucuya sorsun (no-cache).
+    for adres in ("/", "/static/css/tema.css", "/static/js/ana.js", "/deneme", "/m/ABCD"):
+        cevap = client.get(adres)
+        assert cevap.status_code == 200, adres
+        assert cevap.headers.get("cache-control") == "no-cache", adres
