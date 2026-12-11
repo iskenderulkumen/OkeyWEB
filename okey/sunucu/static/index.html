@@ -65,12 +65,48 @@
     </div>
   </section>
 
-  <!-- 2) Bekleme odası (Task 6 dolduracak) -->
+  <!-- 2) Bekleme odası: solda masa kodu + masanın etrafında 4 koltuk, sağda el sayısı ve "Başlat".
+       Koltuk kartlarını ve el sayısı seçicinin içini js/ekran_lobi.js kurar. -->
   <section id="lobi" class="ekran" aria-label="Bekleme odası" inert>
-    <div class="yer-tutucu panel">
-      <h2>Bekleme odası</h2>
-      <p>Masa <span class="kod-cipi" id="lobi-kod"></span></p>
-      <p class="yer-tutucu-alt">aşama: <span id="lobi-asama"></span></p>
+    <div class="lobi-icerik">
+
+      <div class="lobi-sol">
+        <header class="lobi-ust">
+          <div class="lobi-kod-kutusu">
+            <span class="etiket">Masa kodu</span>
+            <span class="lobi-kod" id="lobi-kod"></span>
+          </div>
+          <div class="lobi-paylasim">
+            <button class="dugme ikinci kucuk" id="lobi-kopyala" type="button">
+              <svg class="simge-kopyala" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>
+              <svg class="simge-tamam" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              <span>Linki kopyala</span>
+            </button>
+            <button class="dugme ikinci kucuk" id="lobi-paylas" type="button" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
+              <span>Paylaş</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Masa: ortada yeşil çuha, kartlar dört yanında (sen altta) -->
+        <div class="lobi-masa" id="lobi-masa">
+          <div class="lobi-cuha" aria-hidden="true">
+            <span class="lobi-dolu" id="lobi-dolu"></span>
+            <span class="lobi-dolu-yazi" id="lobi-dolu-yazi"></span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="lobi-ayar panel" id="lobi-ayar">
+        <span class="etiket">El sayısı</span>
+        <div id="lobi-el-secici"></div>
+        <div class="lobi-baslat-alani">
+          <button class="dugme ana lobi-baslat" id="lobi-baslat" type="button">Başlat</button>
+          <p class="lobi-neden" id="lobi-neden" aria-live="polite"></p>
+        </div>
+      </aside>
+
     </div>
   </section>
 
@@ -97,7 +133,10 @@
 <div id="uyari" class="uyari" role="dialog" aria-modal="true" aria-labelledby="uyari-metin">
   <div class="uyari-kart panel">
     <p class="uyari-metin" id="uyari-metin"></p>
-    <button class="dugme ana" id="uyari-dugme" type="button"></button>
+    <div class="uyari-dugmeler">
+      <button class="dugme hayalet" id="uyari-vazgec" type="button" hidden>Vazgeç</button>
+      <button class="dugme ana" id="uyari-dugme" type="button"></button>
+    </div>
   </div>
 </div>
 

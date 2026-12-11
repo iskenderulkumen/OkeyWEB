@@ -5,6 +5,7 @@
 import { Baglanti, masa_ac, masaya_katil } from "./baglanti.js";
 import * as depo from "./depo.js";
 import { ana_ekrani_kur } from "./ekran_ana.js";
+import { lobi_ekrani_kur } from "./ekran_lobi.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -48,12 +49,10 @@ function ekran_goster(ad) {
   }
 }
 
-// Bölümleri dolduran çiziciler. Şimdilik yer tutucu; bekleme odası ve oyun ekranı sonraki adımlarda gelir.
+// Bölümleri dolduran çiziciler. Oyun ekranı şimdilik yer tutucu (sonraki adımda gelir).
+// "lobi" çizicisi, dosyanın aşağısında bekleme odası kurulunca atanır.
 const CIZICILER = {
-  lobi(d) {
-    $("lobi-kod").textContent = d.kod;
-    $("lobi-asama").textContent = d.asama;
-  },
+  lobi: null,
   oyun(d) {
     $("oyun-kod").textContent = d.kod;
     $("oyun-asama").textContent = d.asama;
@@ -66,24 +65,32 @@ function serit_goster(gorunur) {
   $("serit").classList.toggle("gorunur", gorunur);
 }
 
+// tur: "hata" (kırmızı, sunucu hataları) ya da "bilgi" (yeşil, ör. "Link kopyalandı").
 let bildirim_zamanlayici = null;
-function bildirim_goster(metin) {
+function bildirim_goster(metin, tur = "hata") {
   const kutu = $("bildirim");
   kutu.textContent = metin;
+  kutu.classList.toggle("bilgi", tur === "bilgi");
+  kutu.setAttribute("role", tur === "bilgi" ? "status" : "alert");
   kutu.classList.add("gorunur");
   clearTimeout(bildirim_zamanlayici);
   bildirim_zamanlayici = setTimeout(() => kutu.classList.remove("gorunur"), 3000);
 }
 
-// Ekranın üstünde metin + tek düğmeli uyarı kutusu açar.
-function uyari_goster(metin, dugme_yazisi, tiklaninca) {
+// Ekranın üstünde metin + düğmeli uyarı kutusu açar.
+// vazgec_var: true ise yanında "Vazgeç" de çıkar (onay sorarken); Esc ve boşluğa dokunmak da vazgeçer.
+// tehlike: true ise düğme kırmızımsı olur (ör. "Çıkar").
+function uyari_goster(metin, dugme_yazisi, tiklaninca, { vazgec_var = false, tehlike = false } = {}) {
   $("uyari-metin").textContent = metin;
   const dugme = $("uyari-dugme");
   dugme.textContent = dugme_yazisi;
+  dugme.className = tehlike ? "dugme tehlike" : "dugme ana";
   dugme.onclick = () => {
     uyari_kapat();
     tiklaninca();
   };
+  $("uyari-vazgec").hidden = !vazgec_var;
+  $("uyari").dataset.vazgecilir = vazgec_var ? "evet" : "";
   $("uyari").classList.add("gorunur");
   // Uyarı açıkken arkadaki uygulamaya dokunulamasın, klavyeyle de gidilemesin.
   $("uygulama").inert = true;
@@ -94,6 +101,23 @@ function uyari_kapat() {
   $("uyari").classList.remove("gorunur");
   $("uygulama").inert = false;
 }
+
+// "Emin misin?" kutusu: evet_yazisi düğmesine basılırsa evet_ise çalışır, "Vazgeç" kapatır.
+function onay_sor(metin, evet_yazisi, evet_ise) {
+  uyari_goster(metin, evet_yazisi, evet_ise, { vazgec_var: true, tehlike: true });
+}
+
+// Vazgeçilebilir kutuyu kapatma yolları: "Vazgeç", kutunun dışına dokunmak ve Esc.
+function vazgecilebilirse_kapat() {
+  if ($("uyari").dataset.vazgecilir === "evet") uyari_kapat();
+}
+$("uyari-vazgec").addEventListener("click", uyari_kapat);
+$("uyari").addEventListener("click", (olay) => {
+  if (olay.target === $("uyari")) vazgecilebilirse_kapat();
+});
+document.addEventListener("keydown", (olay) => {
+  if (olay.key === "Escape" && $("uyari").classList.contains("gorunur")) vazgecilebilirse_kapat();
+});
 
 // --- Masaya bağlanma ---
 
@@ -165,6 +189,14 @@ const ana = ana_ekrani_kur({
     ana.mod_ayarla("normal", { kod });
   },
 }, { isim: depo.isim_al(yerel) });
+
+// Bekleme odası: mesajları bağlantıdan yollar, bildirim ve onay kutusunu buradan kullanır.
+const lobi = lobi_ekrani_kur({
+  gonder: (mesaj) => baglanti.gonder(mesaj),
+  bildirim: bildirim_goster,
+  onay_sor,
+});
+CIZICILER.lobi = (d) => lobi.ciz(d);
 
 // --- Açılış: adres /m/KOD mu? ---
 
