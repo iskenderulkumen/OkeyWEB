@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  lobi_eylemleri, baslat_durumu, bas_harfler, el_sayisi_sinirla, lobi_yeri,
+  lobi_eylemleri, baslat_durumu, bas_harfler, el_sayisi_sinirla, lobi_yeri, el_secici_mantigi,
 } from "../../okey/sunucu/static/js/ekran_lobi.js";
 
 const insan = (isim, bagli = true) => ({ isim, bot: false, bagli, bot_devrede: false });
@@ -87,4 +87,115 @@ test("el_sayisi_sinirla: 1-50 arasına sıkıştırır, tam sayı yapar", () => 
 test("lobi_yeri: ben altta, sıradaki sağda, karşıdaki üstte, önceki solda", () => {
   assert.deepEqual([0, 1, 2, 3].map((k) => lobi_yeri(0, k)), ["alt", "sag", "ust", "sol"]);
   assert.deepEqual([0, 1, 2, 3].map((k) => lobi_yeri(2, k)), ["ust", "sol", "alt", "sag"]);
+});
+
+// --- El sayısı seçicinin karar mantığı (DOM'suz; zamanlayıcı elle ilerletilir) ---
+
+// Sahte zamanlayıcı: ilerle(ms) ile zaman geçer, süresi dolan işler çalışır.
+function sahte_saat() {
+  let simdi = 0;
+  let sayac = 0;
+  const isler = new Map();
+  return {
+    zamanla: (fn, ms) => { isler.set(++sayac, { fn, zaman: simdi + ms }); return sayac; },
+    iptal: (no) => { isler.delete(no); },
+    ilerle(ms) {
+      simdi += ms;
+      for (const [no, is] of [...isler].sort((a, b) => a[1].zaman - b[1].zaman)) {
+        if (is.zaman <= simdi && isler.has(no)) { isler.delete(no); is.fn(); }
+      }
+    },
+  };
+}
+
+function secici_hazirla(sunucu = 3) {
+  const saat = sahte_saat();
+  const giden = [];
+  const cizilen = [];
+  const m = el_secici_mantigi({
+    gonder: (n) => giden.push(n), ciz: (n) => cizilen.push(n), zamanla: saat.zamanla, iptal: saat.iptal,
+  });
+  m.guncelle(sunucu, true);
+  return { m, saat, giden, cizilen };
+}
+
+test("seçici: hızlı basışlarda 250 ms sonra sadece son değer gider", () => {
+  const { m, saat, giden } = secici_hazirla(3);
+  m.sec(4); saat.ilerle(100); m.sec(5); saat.ilerle(100); m.sec(6);
+  assert.deepEqual(giden, []);
+  assert.equal(m.gosterilen(), 6);
+  saat.ilerle(250);
+  assert.deepEqual(giden, [6]);
+});
+
+test("seçici: bekleyen değer varken gelen durum ekrandakini ezmez", () => {
+  const { m, saat } = secici_hazirla(3);
+  m.sec(7);
+  m.guncelle(3, true);                // eski değerli durum (ör. biri katıldı)
+  assert.equal(m.gosterilen(), 7);
+  saat.ilerle(250);                   // gönderildi, cevap bekleniyor
+  m.guncelle(3, true);
+  assert.equal(m.gosterilen(), 7);
+});
+
+test("seçici: sunucu aynı değeri döndürünce bekleme biter, sonra sunucu değeri gösterilir", () => {
+  const { m, saat } = secici_hazirla(3);
+  m.sec(7); saat.ilerle(250);
+  m.guncelle(7, true);                // yankı geldi
+  m.guncelle(9, true);                // başkası (devir sonrası yönetici) değiştirdi
+  assert.equal(m.gosterilen(), 9);
+});
+
+test("seçici: cevap gelmezse 1.5 sn sonra sunucu değerine döner", () => {
+  const { m, saat } = secici_hazirla(3);
+  m.sec(7); saat.ilerle(250);
+  saat.ilerle(1500);
+  assert.equal(m.gosterilen(), 3);
+});
+
+test("seçici: geri dönüş, kullanıcı yeniden basıyorsa yapılmaz", () => {
+  const { m, saat, giden } = secici_hazirla(3);
+  m.sec(7); saat.ilerle(250);         // 7 gönderildi
+  saat.ilerle(1400);
+  m.sec(8);                           // yeni basış, gönderim bekliyor
+  saat.ilerle(150);                   // 7'nin geri dönüş süresi doldu
+  assert.equal(m.gosterilen(), 8);
+  saat.ilerle(100);
+  assert.deepEqual(giden, [7, 8]);
+});
+
+test("seçici: hemen_gonder bekleyen son değeri hemen yollar, iki kez yollamaz", () => {
+  const { m, saat, giden } = secici_hazirla(3);
+  m.sec(4); m.sec(5);
+  m.hemen_gonder();
+  assert.deepEqual(giden, [5]);
+  saat.ilerle(500);
+  m.hemen_gonder();
+  assert.deepEqual(giden, [5]);
+});
+
+test("seçici: değer sunucudakiyle aynıysa gönderilmez", () => {
+  const { m, saat, giden } = secici_hazirla(3);
+  m.sec(4); m.sec(3);
+  saat.ilerle(300);
+  assert.deepEqual(giden, []);
+});
+
+test("seçici: değiştirme yetkisi gidince bekleyen gönderim iptal, sunucu değeri gösterilir", () => {
+  const { m, saat, giden } = secici_hazirla(3);
+  m.sec(6);
+  m.guncelle(3, false);               // yöneticilik gitti / oyun başladı
+  saat.ilerle(500);
+  assert.deepEqual(giden, []);
+  assert.equal(m.gosterilen(), 3);
+  m.sec(9);                           // yetkisiz seçim yok sayılır
+  assert.equal(m.gosterilen(), 3);
+});
+
+test("seçici: 1-50 sınırı", () => {
+  const { m } = secici_hazirla(50);
+  m.sec(51);
+  assert.equal(m.gosterilen(), 50);
+  m.sec(0);
+  assert.equal(m.gosterilen(), 1);
 });

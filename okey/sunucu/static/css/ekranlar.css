@@ -430,6 +430,8 @@
 }
 .koltuk-tac svg { width: 10px; height: 10px; fill: #fbbf24; stroke: none; }
 .koltuk-karti.yonetici .koltuk-tac { display: grid; }
+/* Taç avatarın sağından taşar; isimle arasına biraz boşluk bırakılır */
+.koltuk-karti.yonetici .koltuk-avatar { margin-right: 6px; }
 
 .koltuk-bilgi { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .koltuk-isim-satiri { display: flex; align-items: center; gap: 6px; min-width: 0; }

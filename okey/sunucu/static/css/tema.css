@@ -151,6 +151,8 @@ body {
 .dugme:active { transform: scale(.96); }
 .dugme:focus-visible { outline: 2px solid var(--vurgu); outline-offset: 2px; }
 .dugme:disabled, .dugme[aria-busy="true"] { opacity: .45; cursor: default; transform: none; }
+/* Meşgul düğme dokunuşu hiç almaz (çift dokunuş iki kez göndermesin) */
+.dugme[aria-busy="true"] { pointer-events: none; }
 
 /* Ana düğme: vurgu renginde, hafif parıltılı ("Taş at", "Masa aç") */
 .dugme.ana {

@@ -94,7 +94,8 @@ function uyari_goster(metin, dugme_yazisi, tiklaninca, { vazgec_var = false, teh
   $("uyari").classList.add("gorunur");
   // Uyarı açıkken arkadaki uygulamaya dokunulamasın, klavyeyle de gidilemesin.
   $("uygulama").inert = true;
-  dugme.focus();
+  // Onay sorarken odak "Vazgeç"te durur: yanlışlıkla Enter'a basmak kimseyi çıkarmasın.
+  (vazgec_var ? $("uyari-vazgec") : dugme).focus();
 }
 
 function uyari_kapat() {

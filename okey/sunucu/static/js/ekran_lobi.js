@@ -91,6 +91,83 @@ const HAZIR_EL_SAYILARI = [3, 5, 9, 11];
 const GONDERME_GECIKMESI = 250;   // hızlı basışlarda son değeri göndermek için bekleme (ms)
 const YANIT_BEKLEME = 1500;       // gönderilen değer sunucudan bu sürede dönmezse sunucunun değerine dön
 
+// Seçicinin karar mantığı (ekrana dokunmaz, test edilebilir):
+// ne zaman gönderilecek, sunucudan gelen değer ekrandakini ne zaman ezecek, ne zaman geri dönülecek.
+// gonder(sayi): değeri sunucuya yollar; ciz(sayi): ekrandaki değeri günceller.
+// zamanla/iptal: setTimeout/clearTimeout (testte sahtesi verilir).
+export function el_secici_mantigi({ gonder, ciz, zamanla = setTimeout, iptal = clearTimeout }) {
+  let gosterilen = null;        // ekranda yazan değer
+  let sunucudaki = null;        // sunucunun bildirdiği son değer
+  let degistirebilir = false;
+  let gonderme_zamanlayici = null;
+  let bekleyen = null;          // gönderilip sunucudan dönmesi beklenen değer
+  let bekleme_zamanlayici = null;
+
+  function goster(sayi) {
+    gosterilen = sayi;
+    ciz(sayi);
+  }
+
+  function gondermeyi_iptal_et() {
+    if (gonderme_zamanlayici !== null) iptal(gonderme_zamanlayici);
+    gonderme_zamanlayici = null;
+  }
+
+  function beklemeyi_bitir() {
+    if (bekleme_zamanlayici !== null) iptal(bekleme_zamanlayici);
+    bekleme_zamanlayici = null;
+    bekleyen = null;
+  }
+
+  // Kullanıcı bir değer seçti: hemen göster, gönderimi 250 ms ertele (her basış süreyi yeniler).
+  function sec(sayi) {
+    if (!degistirebilir) return;
+    sayi = el_sayisi_sinirla(sayi);
+    if (sayi === gosterilen) return;
+    goster(sayi);
+    gondermeyi_iptal_et();
+    gonderme_zamanlayici = zamanla(hemen_gonder, GONDERME_GECIKMESI);
+  }
+
+  // Bekleyen değeri şimdi gönderir (ör. "Başlat"tan hemen önce). Bekleyen yoksa bir şey yapmaz.
+  function hemen_gonder() {
+    if (gonderme_zamanlayici === null) return;
+    gondermeyi_iptal_et();
+    if (gosterilen === sunucudaki) return;
+    beklemeyi_bitir();
+    bekleyen = gosterilen;
+    gonder(gosterilen);
+    // Sunucu reddederse (ya da cevap gelmezse) bir süre sonra sunucunun değerine dönülür;
+    // ama kullanıcı o sırada yeniden basıyorsa onun seçimi ezilmez.
+    bekleme_zamanlayici = zamanla(() => {
+      bekleme_zamanlayici = null;
+      bekleyen = null;
+      if (gonderme_zamanlayici === null && sunucudaki !== null) goster(sunucudaki);
+    }, YANIT_BEKLEME);
+  }
+
+  // Sunucudan yeni durum geldi. Kullanıcı hâlâ basıyorsa ya da gönderdiği değer henüz dönmediyse
+  // ekrandaki değer korunur; yoksa sunucunun değeri gösterilir.
+  function guncelle(sunucu_degeri, yeni_degistirebilir) {
+    sunucudaki = sunucu_degeri;
+    degistirebilir = Boolean(yeni_degistirebilir);
+    if (!degistirebilir) {
+      // Yöneticilik gitti ya da oyun başladı: yarım kalan seçim gönderilmez.
+      gondermeyi_iptal_et();
+      beklemeyi_bitir();
+    }
+    if (bekleyen !== null && sunucu_degeri === bekleyen) beklemeyi_bitir();
+    const kullanici_degistiriyor = gonderme_zamanlayici !== null || bekleyen !== null;
+    goster(kullanici_degistiriyor ? gosterilen : sunucu_degeri);
+  }
+
+  return {
+    sec, hemen_gonder, guncelle,
+    gosterilen: () => gosterilen,
+    degistirebilir: () => degistirebilir,
+  };
+}
+
 // kap: boş bir öğe; bileşen içini kendisi kurar.
 // degisti(sayi): kullanıcı değeri değiştirince (son basıştan 250 ms sonra) bir kez çağrılır.
 // Dönen nesne: guncelle(sunucu_degeri, degistirebilir) ve hemen_gonder() (bekleyen değeri hemen yollar).
@@ -109,72 +186,30 @@ export function el_sayisi_secici_kur(kap, { degisti }) {
   const eksi = kap.querySelector(".el-eksi");
   const arti = kap.querySelector(".el-arti");
   const cipler = [...kap.querySelectorAll(".cip")];
-
-  let gosterilen = null;        // ekranda yazan değer
-  let sunucudaki = null;        // sunucunun bildirdiği son değer
-  let degistirebilir = false;
-  let gonderme_zamanlayici = null;
-  let bekleyen = null;          // gönderilip sunucudan dönmesi beklenen değer
-  let bekleme_zamanlayici = null;
+  let cizilen = null;
 
   // Değeri ekrana yazar; -/+ sınırda pasifleşir, eşleşen hazır çip vurgulanır.
-  function goster(sayi) {
-    if (sayi !== gosterilen && gosterilen !== null) animasyonu_yenile(sayi_ogesi, "zipla");
-    gosterilen = sayi;
+  function ciz(sayi) {
+    if (sayi !== cizilen && cizilen !== null) animasyonu_yenile(sayi_ogesi, "zipla");
+    cizilen = sayi;
+    const acik = mantik.degistirebilir();
+    kap.classList.toggle("salt-okunur", !acik);
     sayi_ogesi.textContent = String(sayi);
-    eksi.disabled = !degistirebilir || sayi <= 1;
-    arti.disabled = !degistirebilir || sayi >= 50;
+    eksi.disabled = !acik || sayi <= 1;
+    arti.disabled = !acik || sayi >= 50;
     for (const cip of cipler) {
       cip.classList.toggle("secili", Number(cip.dataset.sayi) === sayi);
-      cip.disabled = !degistirebilir;
+      cip.disabled = !acik;
     }
   }
 
-  // Kullanıcı bir değer seçti: hemen göster, gönderimi 250 ms ertele (her basış süreyi yeniler).
-  function sec(sayi) {
-    if (!degistirebilir) return;
-    sayi = el_sayisi_sinirla(sayi);
-    if (sayi === gosterilen) return;
-    goster(sayi);
-    clearTimeout(gonderme_zamanlayici);
-    gonderme_zamanlayici = setTimeout(hemen_gonder, GONDERME_GECIKMESI);
-  }
+  const mantik = el_secici_mantigi({ gonder: degisti, ciz });
 
-  // Bekleyen değeri şimdi gönderir (ör. "Başlat"tan hemen önce).
-  function hemen_gonder() {
-    if (gonderme_zamanlayici === null) return;
-    clearTimeout(gonderme_zamanlayici);
-    gonderme_zamanlayici = null;
-    if (gosterilen === sunucudaki) return;
-    bekleyen = gosterilen;
-    degisti(gosterilen);
-    // Sunucu reddederse (ya da cevap gelmezse) bir süre sonra sunucunun değerine dönülür.
-    clearTimeout(bekleme_zamanlayici);
-    bekleme_zamanlayici = setTimeout(() => {
-      bekleyen = null;
-      if (sunucudaki !== null) goster(sunucudaki);
-    }, YANIT_BEKLEME);
-  }
+  eksi.addEventListener("click", () => mantik.sec(mantik.gosterilen() - 1));
+  arti.addEventListener("click", () => mantik.sec(mantik.gosterilen() + 1));
+  for (const cip of cipler) cip.addEventListener("click", () => mantik.sec(Number(cip.dataset.sayi)));
 
-  // Sunucudan yeni durum geldi. Kullanıcı hâlâ basıyorsa ya da gönderdiği değer henüz dönmediyse
-  // ekrandaki değer korunur; yoksa sunucunun değeri gösterilir.
-  function guncelle(sunucu_degeri, yeni_degistirebilir) {
-    sunucudaki = sunucu_degeri;
-    degistirebilir = Boolean(yeni_degistirebilir);
-    kap.classList.toggle("salt-okunur", !degistirebilir);
-    if (bekleyen !== null && sunucu_degeri === bekleyen) {
-      bekleyen = null;
-      clearTimeout(bekleme_zamanlayici);
-    }
-    const kullanici_degistiriyor = gonderme_zamanlayici !== null || bekleyen !== null;
-    goster(kullanici_degistiriyor && degistirebilir ? gosterilen : sunucu_degeri);
-  }
-
-  eksi.addEventListener("click", () => sec(gosterilen - 1));
-  arti.addEventListener("click", () => sec(gosterilen + 1));
-  for (const cip of cipler) cip.addEventListener("click", () => sec(Number(cip.dataset.sayi)));
-
-  return { guncelle, hemen_gonder };
+  return { guncelle: mantik.guncelle, hemen_gonder: mantik.hemen_gonder };
 }
 
 // ---------------------------------------------------------------------------
@@ -237,17 +272,19 @@ export function lobi_ekrani_kur(yardim) {
   paylasma_dugmelerini_kur(yardim, () => son_durum?.kod);
 
   $("lobi-baslat").addEventListener("click", () => {
+    if (tekrar_basis_mi("baslat")) return;
     secici.hemen_gonder();            // son seçilen el sayısı başlatmadan önce gitsin
     yardim.gonder({ tip: "baslat" });
-    mesgul_yap($("lobi-baslat"));
+    mesgul_goster($("lobi-baslat"));
   });
 
   // Bir koltuk düğmesine basıldı: bot koy / kaldır hemen gider, çıkarmadan önce onay sorulur.
   function eylem_yap(eylem, koltuk_no, dugme) {
     const mesaj = { tip: eylem, koltuk: koltuk_no };
     if (eylem !== "cikar") {
+      if (tekrar_basis_mi(`${eylem}:${koltuk_no}`)) return;
       yardim.gonder(mesaj);
-      mesgul_yap(dugme);
+      mesgul_goster(dugme);
       return;
     }
     const isim = son_durum?.koltuklar[koltuk_no]?.isim || "Bu oyuncu";
@@ -325,7 +362,6 @@ export function lobi_ekrani_kur(yardim) {
     const baslat = $("lobi-baslat");
     baslat.hidden = !durum.yonetici;
     baslat.disabled = !aktif;
-    baslat.removeAttribute("aria-busy");
     $("lobi-neden").textContent = neden || "";
     $("lobi-ayar").classList.toggle("izleyici", !durum.yonetici);
   }
@@ -342,11 +378,24 @@ export function lobi_ekrani_kur(yardim) {
   return { ciz };
 }
 
-// Düğmeye basıldığını gösterir; cevap (yeni durum) gelince düğme zaten yeniden çizilir.
+// Aynı iş (ör. "bot_koy:2" ya da "baslat") az önce yapıldıysa ikinci basış yok sayılır.
+// Böylece çift dokunuş iki mesaj göndermez, sunucu da "Koltuk dolu" gibi hata vermez.
+// Düğme yeni durumla yeniden çizilse bile bu süre boyunca koruma sürer.
+const MESGUL_SURESI = 1500;
+const son_basislar = new Map();   // iş adı -> basıldığı an (ms)
+function tekrar_basis_mi(is_adi) {
+  const simdi = Date.now();
+  const onceki = son_basislar.get(is_adi);
+  if (onceki !== undefined && simdi - onceki < MESGUL_SURESI) return true;
+  son_basislar.set(is_adi, simdi);
+  return false;
+}
+
+// Düğmeye basıldığını gösterir (soluk ve dokunulmaz; bkz. tema.css .dugme[aria-busy]).
 // Cevap gelmezse (ör. sunucu hata verdi) 1.5 sn sonra düğme yine basılabilir olur.
-function mesgul_yap(dugme) {
+function mesgul_goster(dugme) {
   dugme.setAttribute("aria-busy", "true");
-  setTimeout(() => dugme.removeAttribute("aria-busy"), 1500);
+  setTimeout(() => dugme.removeAttribute("aria-busy"), MESGUL_SURESI);
 }
 
 // ---------------------------------------------------------------------------
