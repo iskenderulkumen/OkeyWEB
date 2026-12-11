@@ -742,7 +742,18 @@
   color: var(--metin-ikincil);
   white-space: nowrap;
 }
-.durum-yazi { overflow: hidden; text-overflow: ellipsis; }
+/* Uzun yazı (ör. "yandan aldığın taşı kullan ya da geri bırak") kesilmesin: en çok 2 satıra
+   bölünür, ancak o da sığmazsa sonu "..." olur. */
+.durum-yazi {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+}
 .durum-sure { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--metin); }
 .durum-sure:empty { display: none; }
 /* Sıra sende: yazı vurgu renginde, yanında süre halkası; son 10 sn kırmızı ve hafif titrer */
